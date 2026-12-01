@@ -32,14 +32,14 @@ describe('server instructions', () => {
   })
 
   it('say to load the guide within the first 512 characters', () => {
-    expect(INSTRUCTIONS.slice(0, 512)).toContain('get_guide({ topic: "doop-instructions" })')
+    expect(INSTRUCTIONS.slice(0, 512)).toContain('get_guide({ topic: "k17-instructions" })')
   })
 })
 
 describe('get_guide', () => {
   it('keeps the main guide within its budget and points at every other topic', () => {
     expect(DOOP_GUIDE.length).toBeLessThanOrEqual(MAIN_GUIDE_BUDGET)
-    for (const topic of GUIDE_TOPICS.filter((t) => t !== 'doop-instructions')) {
+    for (const topic of GUIDE_TOPICS.filter((t) => t !== 'k17-instructions')) {
       expect(DOOP_GUIDE).toContain(`**${topic}**`)
     }
   })
@@ -60,8 +60,8 @@ describe('get_guide', () => {
 
   it('adds the server’s integrations to the main guide only', () => {
     const lines = ['- Linear: list_linear_issues discovers open tickets.']
-    expect(guideFor('doop-instructions', lines)).toContain('## Integrations on this server')
-    expect(guideFor('doop-instructions', lines)).toContain(lines[0])
+    expect(guideFor('k17-instructions', lines)).toContain('## Integrations on this server')
+    expect(guideFor('k17-instructions', lines)).toContain(lines[0])
     expect(guideFor('images', lines)).not.toContain(lines[0])
   })
 })

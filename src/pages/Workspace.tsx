@@ -237,7 +237,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
             </div>
             {ws && admin && (
               <Button
-                variant="secondary"
+                variant="default"
                 size="sm"
                 className="shrink-0"
                 onClick={async () => {
@@ -246,9 +246,9 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
                     if (!res.ok) throw new Error('Could not create invite link')
                     const data = (await res.json()) as { url: string }
                     await navigator.clipboard.writeText(data.url)
-                    setToast('Đã copy link chia sẻ workspace!')
+                    showToast('Đã copy link chia sẻ workspace!')
                   } catch (err) {
-                    handleError(err, 'Không thể copy link chia sẻ')
+                    handle(err, 'Không thể copy link chia sẻ')
                   }
                 }}
               >
