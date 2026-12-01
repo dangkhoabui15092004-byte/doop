@@ -54,6 +54,7 @@ import { MobileGuestSheet } from '../components/MobileGuestSheet'
 import { useCanvasAppBanner } from '../lib/nativeApp'
 import { noteActiveDay } from '../lib/githubStar'
 import { Onboarding } from '../components/Onboarding'
+import { WidgetsPalette } from '../components/WidgetsPalette'
 import { AccessBanner } from '../components/AccessBanner'
 import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
@@ -63,6 +64,7 @@ import { RepoAgentGuide, type RepoGuideState } from '../components/RepoAgentGuid
 import { pageFrames } from '../../shared/pages'
 import type { Frame, GithubImportRunner } from '../../shared/types'
 import { ImportStepFooter, ImportStepHeader, SourcePicker } from '../components/ImportSources'
+import { FigmaImportSection } from '../components/FigmaImportSection'
 import { importSources } from '../components/importSourceList'
 import { clientIntegrations } from '../integrations'
 import { PresentMode } from '../components/PresentMode'
@@ -1113,6 +1115,7 @@ export function CanvasPage({
               line; this per-agent stack is only for windows too narrow for it */}
           <WorkingNow style={{ left: chrome.left }} className="min-[1180px]:hidden" />
           {!readOnly && <Onboarding canvasId={canvasId} />}
+          {!isMobile && !readOnly && <WidgetsPalette leftOffset={chrome.left} />}
           {!mobileGuest && <AccessBanner guest={guest} onSignUp={onSignUp} onSignIn={onSignIn} />}
           {!isMobile &&
             (layersOpen ? (
@@ -1931,6 +1934,8 @@ function ImportModal({
                   </Button>
                 </ImportStepFooter>
               </>
+            ) : source === 'figma' ? (
+              <FigmaImportSection canvasId={canvasId} onBack={() => setSource(null)} onImported={onClose} />
             ) : source === 'liveapp' ? (
               <SyncKeysSection canvasId={canvasId} onBack={() => setSource(null)} />
             ) : source === 'github' ? (

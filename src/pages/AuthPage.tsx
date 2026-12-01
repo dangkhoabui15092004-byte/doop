@@ -8,6 +8,7 @@ import type { DesktopSignInProvider, ProviderRedirects } from '../lib/desktopAut
 import { safeRelativeTarget } from '../lib/safeTarget'
 import { CODEX_SETUP_PATH } from '../lib/codexConnection'
 import { EDITOR_CONNECT_PATH } from '../../shared/editorConnect'
+import { CLI_CONNECT_PATH } from '../../shared/cliConnect'
 import { signupLanding } from '../../shared/firstCanvas'
 import { isDesktopShell } from '../lib/shell'
 import { posthog } from '../lib/posthog'
@@ -50,7 +51,8 @@ function interruptedTarget(): string | null {
   if (
     location.pathname === '/oauth/consent' ||
     location.pathname === CODEX_SETUP_PATH ||
-    location.pathname === EDITOR_CONNECT_PATH
+    location.pathname === EDITOR_CONNECT_PATH ||
+    location.pathname === CLI_CONNECT_PATH
   )
     return location.pathname + location.search
   const params = new URLSearchParams(location.search)
@@ -358,15 +360,17 @@ export function AuthPage({
         }
         return
       }
+      const loginEmail =
+        email.trim() && !email.includes('@') ? `${email.trim().toLowerCase()}@khoadev.dpdns.org` : email.trim()
       const res =
         mode === 'signup'
           ? await authClient.signUp.email({
-              name: name.trim() || email.split('@')[0] || email,
-              email,
+              name: name.trim() || loginEmail.split('@')[0] || loginEmail,
+              email: loginEmail,
               password,
               callbackURL: verifiedLanding(),
             })
-          : await authClient.signIn.email({ email, password })
+          : await authClient.signIn.email({ email: loginEmail, password })
       if (res.error) {
         /* authErrorCode, not res.error.code: only our own API sends a string
            code, and matching whatever the platform sent instead must not
@@ -536,11 +540,11 @@ export function AuthPage({
           <Field label={t('auth.emailLabel')} labelVariant="form">
             <Input
               variant="well"
-              type="email"
+              type="text"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder={t('auth.emailPlaceholder')}
+              placeholder="Username or email"
               autoComplete="email"
             />
           </Field>
@@ -551,7 +555,7 @@ export function AuthPage({
               variant="well"
               type="password"
               required
-              minLength={8}
+              minLength={4}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={mode === 'signin' ? '••••••••' : t('auth.passwordPlaceholder')}

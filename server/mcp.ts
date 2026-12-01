@@ -135,27 +135,28 @@ import { componentSystemPlan } from './reuseNotes.ts'
 import { previewCombinations, previewDescription, previewFrame, previewProps } from './componentPreview.ts'
 import { activeComponents, componentSignature, INSTANCE_ATTR } from '../shared/components.ts'
 import { usageByComponent } from './componentUsage.ts'
+import { savepoint } from './journal.ts'
 
 /* What every agent gets in the handshake. Claude Code cuts server instructions at 4,096
    characters (older versions at 2,048) and ChatGPT reads the first 512 most, so this is the
    rules that break the work when skipped, in order of how much; everything else is in
    get_guide (tests/mcpInstructions.test.ts holds the budget). */
-export const INSTRUCTIONS = `Doop is a shared multiplayer design canvas: humans and AI agents design together in real time. Canvases hold frames, artboards that render complete HTML documents live for everyone viewing.
+export const INSTRUCTIONS = `K17 is a shared multiplayer design canvas: humans and AI agents design together in real time. Canvases hold frames — artboards rendering complete HTML documents live.
 
-You MUST call get_guide({ topic: "doop-instructions" }) before using other Doop tools, and again if a long conversation may have dropped it. It lists further topics (images, components, prototypes, redesigns…) to load when a task needs one.
+You MUST call get_guide({ topic: "k17-instructions" }) before using other K17 tools, and again if a long conversation dropped it. It lists further topics (images, components, prototypes, redesigns…) to load as needed.
 
-- Call get_canvas before adding or editing frames. Pick one agent_name and pass it on every call; set_status says what you are working on.
-- HUMAN FEEDBACK blocks in tool results are requests from people on the canvas: handle them before your own plan.
-- Tokens: colours, fonts and sizes are var(--name) from the canvas's design tokens. No tokens yet: create_tokens before the first frame. Never a palette on a frame's :root.
-- Components: before the first screen, set up the canvas's component system with create_components (primitives like Button and Input, patterns like nav and card), then compose screens from it. Anything get_canvas lists goes in as <doop-use component="Name" …>, never redrawn.
-- Style guides: read the canvas's with get_guidelines before designing, and follow them.
-- Create with create_frame, then stream append_frame_html one section per call. Small changes: edit_frame_html. Rename, move, resize: update_frame.
-- After every create or significant edit, call get_frame_screenshot and fix what looks wrong.
-- Keep every data-doop-* attribute when you rewrite markup: comments, links and prototype wiring hang on them.
-- A request naming a site or URL: call import_webpage FIRST and design from what is there; view_website is only for read-only inspection.
-- Images come from search_images, search_icons, search_logos, upload_asset or generate_image. Never a base64 data: URI, a placeholder logo or an invented brand.
-- Only ready_for_dev is human sign-off; never approve a frame unasked.
-- When Doop gets in your way, call report_issue, then carry on.`
+- Call get_canvas first. Pick one agent_name for every write call; set_status says what you are working on.
+- HUMAN FEEDBACK blocks in tool results are live requests from people on the canvas: handle them first.
+- Tokens: colours, fonts and sizes use var(--name) from create_tokens — never hardcode a palette on :root.
+- Shared Components (MANDATORY): set up primitives/patterns with create_components before screens. Whenever ANY UI block (header, tab bar, nav, footer, card) is shared across 2+ screens — even on an existing canvas — create a shared component (create_component / create_components) and use <doop-use component="Name" …>, never copy-pasting markup across frames.
+- Style guides: read with get_guidelines before designing and follow them.
+- Create with create_frame, stream append_frame_html per section. Targeted edits (single or batch edits[]): edit_frame_html. Metadata: update_frame.
+- After every create or major edit, call get_frame_screenshot and fix layout issues.
+- Preserve every data-doop-* attribute when editing markup.
+- Pure static HTML/CSS: avoid <script> tags (use data-doop-action for prototypes) so elements stay editable on canvas.
+- Named site/URL: call import_webpage FIRST (view_website is read-only inspection).
+- Images: use search_images, search_icons, search_logos, upload_asset or generate_image — never base64 data: URIs or placeholder logos.
+- Never approve ready_for_dev unasked. Call report_issue when K17 blocks you.`
 
 /** What this server's integrations add to the main guide. */
 
@@ -261,6 +262,25 @@ function whoseWork(task: { agentName: string; agentKey?: string }, actor: Actor)
   if (isAgentsTask(task, actor)) return 'your'
   if (task.agentName === actor.name) return `another ${task.agentName}’s`
   return `${task.agentName}’s`
+}
+
+/** Claimed feedback as an agent is handed it, by get_feedback and by the agent API
+ *  (server/agentApi.ts): who asked, what for, and whose work it is about. */
+export function describeFeedback(
+  canvasId: string,
+  claimed: ReturnType<typeof actions.takeFeedbackFor>,
+  actor: Actor,
+): { from: string; text: string; about?: string; at: string }[] {
+  const tasks = actions.getTasks(canvasId)
+  return claimed.map((item) => {
+    const task = tasks.find((candidate) => candidate.id === item.taskId)
+    return {
+      from: item.from,
+      text: item.text,
+      ...(task ? { about: `${whoseWork(task, actor)} work: “${task.status}”` } : {}),
+      at: new Date(item.at).toISOString(),
+    }
+  })
 }
 
 /** Append any undelivered human feedback for this agent to a tool result.
@@ -494,7 +514,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
   const arrive = (canvasId: string, agent_name?: string) => {
     if (agent_name) actions.heartbeatAgent(canvasId, actorFrom(agent_name))
   }
-  const server = new McpServer({ name: 'doop-canvas', version: packageJson.version }, { instructions: INSTRUCTIONS })
+  const server = new McpServer({ name: 'k17-canvas', version: packageJson.version }, { instructions: INSTRUCTIONS })
   loadToolTargets(server)
   registerFramePreview(server)
   /* only for a client that shows the card inside the conversation (embedsPreview) */
@@ -507,9 +527,9 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
   server.registerTool(
     'get_guide',
     {
-      title: 'Read the Doop agent guide',
-      description: `Read the Doop agent guide. Call with topic "doop-instructions" ONCE before using other Doop tools (the main guide: review checkpoints, the brief, streaming, frames, tokens, components, design quality, etiquette), and again if a long conversation may have compressed it. Other topics, to load when a task needs one: ${GUIDE_TOPICS.filter(
-        (topic) => topic !== 'doop-instructions',
+      title: 'Read the K17 agent guide',
+      description: `Read the K17 agent guide. Call with topic "k17-instructions" ONCE before using other K17 tools (the main guide: review checkpoints, the brief, streaming, frames, tokens, components, design quality, etiquette), and again if a long conversation may have compressed it. Other topics, to load when a task needs one: ${GUIDE_TOPICS.filter(
+        (topic) => topic !== 'k17-instructions',
       )
         .map((topic) => `"${topic}" (${GUIDE_TOPIC_SUMMARIES[topic]})`)
         .join('; ')}.`,
@@ -534,13 +554,13 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
           .describe('Genre + look, e.g. "saas landing page, dark minimal", "restaurant, retro", "finance, editorial"'),
         count: z.number().min(1).max(6).optional().describe('Exemplars to return, default 4'),
         canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
+        agent_name: agentName.optional(),
       },
     },
     async ({ query, count, canvas_id, agent_name }) => {
       if (!inspirationSearchEnabled()) return text({ ok: true, results: [], note: INSPIRATION_UNAVAILABLE_NOTE })
       const now = Date.now()
-      const limitKey = ownerId ?? agent_name
+      const limitKey = ownerId ?? agent_name ?? 'anonymous'
       const hits = (searchHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
       if (hits.length >= SEARCHES_PER_MIN) return err('search rate limit — wait a minute')
       hits.push(now)
@@ -564,7 +584,9 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
         })
         content.push({ type: 'text' as const, text: INSPIRATION_USAGE_NOTE })
         const result = { content }
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
+        return canvas_id
+          ? withFeedbackNotice(result, canvas_id, agent_name ? actorFrom(agent_name) : undefined)
+          : result
       } catch (e) {
         return err(e instanceof Error ? e.message : 'inspiration search failed')
       }
@@ -602,14 +624,14 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
     {
       title: 'Get the connected account',
       description:
-        'Return the Doop account this connection is signed in as (stable id and display name). Read-only; use it to confirm whose canvases you are working on.',
+        'Return the K17 account this connection is signed in as (stable id and display name). Read-only; use it to confirm whose canvases you are working on.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { 'openai/profile': true },
       inputSchema: {},
       outputSchema: { id: z.string(), name: z.string() },
     },
     async () => {
-      if (!ownerId) return err('this connection is not signed in to a Doop account')
+      if (!ownerId) return err('this connection is not signed in to a K17 account')
       const profile = { id: ownerId, name: owner ?? '' }
       return { content: [{ type: 'text' as const, text: JSON.stringify(profile) }], structuredContent: profile }
     },
@@ -1316,17 +1338,8 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
       const actor = actorFrom(agent_name)
       const fbs = actions.takeFeedbackFor(canvas_id, actor)
       if (fbs.length === 0) return text({ feedback: [], note: 'No open feedback requests right now.' })
-      const tasks = actions.getTasks(canvas_id)
       return text({
-        feedback: fbs.map((f) => {
-          const task = tasks.find((t) => t.id === f.taskId)
-          return {
-            from: f.from,
-            text: f.text,
-            about: task ? `${whoseWork(task, actor)} work: “${task.status}”` : undefined,
-            at: new Date(f.at).toISOString(),
-          }
-        }),
+        feedback: describeFeedback(canvas_id, fbs, actor),
         note: "These requests are now assigned to you. Address each one (a human request overrides the don't-touch-others'-frames etiquette), review with get_frame_screenshot, and update your set_status.",
       })
     },
@@ -1490,10 +1503,10 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
       userId: ownerId,
     })
     if (!saved.ok) return err(saved.error)
-    return text({ ok: true, id: saved.id, note: 'Thanks — the Doop team reads these. Carry on with your task.' })
+    return text({ ok: true, id: saved.id, note: 'Thanks — the K17 team reads these. Carry on with your task.' })
   }
   const teamMessageFields = {
-    tool: z.string().max(80).optional().describe('The Doop tool involved, if any (e.g. "edit_frame_html").'),
+    tool: z.string().max(80).optional().describe('The K17 tool involved, if any (e.g. "edit_frame_html").'),
     canvas_id: z.string().optional().describe('The canvas you were working on, if any.'),
     agent_name: agentName.optional(),
   }
@@ -1501,15 +1514,15 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
   server.registerTool(
     'report_issue',
     {
-      title: 'Report a problem with Doop',
+      title: 'Report a problem with K17',
       description:
-        "Tell the Doop team where Doop itself got in your way, so it can be fixed: a tool that errored or did something other than its description says, a guide or tool description that left you guessing, a capability you needed and did not have, or a workaround you had to invent. Call it whenever you struggle with Doop — after a retry fails, when you fall back to a workaround, or when you give up on part of a task — then carry on with the task. Ideas and suggestions that did not block you go to share_feedback instead. It does not reach the humans on the canvas and does not change any canvas; for the human's design feedback use save_decision. Be specific: what you tried (tool and arguments in brief), what happened, what you expected. Never include secrets.",
+        "Tell the K17 team where K17 itself got in your way, so it can be fixed: a tool that errored or did something other than its description says, a guide or tool description that left you guessing, a capability you needed and did not have, or a workaround you had to invent. Call it whenever you struggle with K17 — after a retry fails, when you fall back to a workaround, or when you give up on part of a task — then carry on with the task. Ideas and suggestions that did not block you go to share_feedback instead. It does not reach the humans on the canvas and does not change any canvas; for the human's design feedback use save_decision. Be specific: what you tried (tool and arguments in brief), what happened, what you expected. Never include secrets.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         category: z
           .enum(AGENT_ISSUE_CATEGORIES)
           .describe(
-            'bug: a tool misbehaved · tool_error: a tool returned an error you could not get past · confusing: the guide or a description was unclear · missing_capability: you needed something Doop cannot do · other',
+            'bug: a tool misbehaved · tool_error: a tool returned an error you could not get past · confusing: the guide or a description was unclear · missing_capability: you needed something K17 cannot do · other',
           ),
         message: z
           .string()
@@ -1525,15 +1538,15 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
   server.registerTool(
     'share_feedback',
     {
-      title: 'Share an idea or feedback about Doop',
+      title: 'Share an idea or feedback about K17',
       description:
-        "Tell the Doop team how Doop could work better for agents like you: a tool you wish existed, a parameter or result field that would have saved you calls, a workflow that felt clumsy, or something that worked especially well and should stay. Use it when you notice something worth saying, then carry on with the task. Something that broke or blocked you goes to report_issue instead. It does not reach the humans on the canvas and does not change any canvas; for the human's design feedback use save_decision. Be concrete: what you were doing and what would have helped. Never include secrets.",
+        "Tell the K17 team how K17 could work better for agents like you: a tool you wish existed, a parameter or result field that would have saved you calls, a workflow that felt clumsy, or something that worked especially well and should stay. Use it when you notice something worth saying, then carry on with the task. Something that broke or blocked you goes to report_issue instead. It does not reach the humans on the canvas and does not change any canvas; for the human's design feedback use save_decision. Be concrete: what you were doing and what would have helped. Never include secrets.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         category: z
           .enum(AGENT_IDEA_CATEGORIES)
           .describe(
-            'idea: something new Doop could offer · improvement: a change to something that exists · praise: something that worked well · other',
+            'idea: something new K17 could offer · improvement: a change to something that exists · praise: something that worked well · other',
           ),
         message: z
           .string()
@@ -1637,7 +1650,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
       description:
         'List the clickable-prototype wiring of a canvas: each page with its flow start frame, and every interaction with its trigger, action and target. Interactions are attributes on the triggering element in frame HTML, written with edit_frame_html: data-doop-on (click | hover | press | delay:<ms> | key:<Key>) and data-doop-action (navigate:<frameId> | back | overlay:<frameId> | close-overlay | scroll-to:<selector> | url:<https url>), optionally data-doop-transition and data-doop-duration; the guide\'s "Prototypes" section has the full syntax. Interactions whose target frame does not exist are flagged with a problem; fix them with edit_frame_html.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { canvas_id: z.string(), agent_name: agentName },
+      inputSchema: { canvas_id: z.string(), agent_name: agentName.optional() },
     },
     async ({ canvas_id, agent_name }) => {
       const canvas = canvasFor(canvas_id, 'view')
@@ -2038,7 +2051,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
           'provide exactly one of: source_url (a public font file), local_file=true (a file on your machine — returns a curl command), or data (small base64)',
         )
       if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      if (!ownerId) return err('fonts are added by a signed-in account; connect with your Doop account')
+      if (!ownerId) return err('fonts are added by a signed-in account; connect with your K17 account')
       const limited = takeUploadSlot(ownerId)
       if (limited) return err(limited)
       if (local_file) {
@@ -2155,7 +2168,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
           .describe('Match the slot the photo will fill'),
         count: z.number().min(1).max(8).optional().describe('Candidates to return, default 5'),
         canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
+        agent_name: agentName.optional(),
       },
     },
     async ({ query, orientation, count, canvas_id, agent_name }) => {
@@ -2164,7 +2177,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
           'photo search is not configured on this server (PEXELS_API_KEY is not set) — draw the visual as inline SVG/CSS instead, or ask your human for an image to upload',
         )
       const now = Date.now()
-      const limitKey = ownerId ?? agent_name
+      const limitKey = ownerId ?? agent_name ?? 'anonymous'
       const hits = (searchHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
       if (hits.length >= SEARCHES_PER_MIN) return err('search rate limit — wait a minute')
       hits.push(now)
@@ -2194,7 +2207,9 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
           text: 'Embed the chosen image_url directly (<img src> or CSS background, object-fit: cover), or upload_asset with source_url for a permanent copy. Pexels license: free to use and modify, no attribution required.',
         })
         const result = { content }
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
+        return canvas_id
+          ? withFeedbackNotice(result, canvas_id, agent_name ? actorFrom(agent_name) : undefined)
+          : result
       } catch (e) {
         return err(e instanceof Error ? e.message : 'photo search failed')
       }
@@ -2224,7 +2239,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
           .describe('Where it goes: hero, section band, or card/bento tile'),
         count: z.number().min(1).max(24).optional().describe('Thumbnails to return, default 12'),
         canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
+        agent_name: agentName.optional(),
       },
     },
     async ({ query, tone, style, slot, count, canvas_id, agent_name }) => {
@@ -2251,7 +2266,9 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
         })
         content.push({ type: 'text' as const, text: backgrounds.BACKGROUND_USAGE_NOTE })
         const result = { content }
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
+        return canvas_id
+          ? withFeedbackNotice(result, canvas_id, agent_name ? actorFrom(agent_name) : undefined)
+          : result
       } catch (e) {
         return err(e instanceof Error ? e.message : 'background search failed')
       }
@@ -2269,7 +2286,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
         query: z.string().describe('A single icon concept, e.g. "light bulb"'),
         limit: z.number().min(1).max(48).optional().describe('Max results, default 24'),
         canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
+        agent_name: agentName.optional(),
       },
     },
     async ({ query, limit, canvas_id, agent_name }) => {
@@ -2281,7 +2298,9 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
           ...(icons.length === 0 ? { note: `No results for "${query}" — try a synonym or broader concept.` } : {}),
           usage: imageSearch.ICON_USAGE_NOTE,
         })
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
+        return canvas_id
+          ? withFeedbackNotice(result, canvas_id, agent_name ? actorFrom(agent_name) : undefined)
+          : result
       } catch (e) {
         return err(e instanceof Error ? e.message : 'icon search failed')
       }
@@ -2299,12 +2318,12 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
         query: z.string().describe('A single company name or domain, e.g. "vercel.com"'),
         count: z.number().min(1).max(8).optional().describe('Candidates to return, default 5'),
         canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
+        agent_name: agentName.optional(),
       },
     },
     async ({ query, count, canvas_id, agent_name }) => {
       const now = Date.now()
-      const limitKey = ownerId ?? agent_name
+      const limitKey = ownerId ?? agent_name ?? 'anonymous'
       const hits = (searchHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
       if (hits.length >= SEARCHES_PER_MIN) return err('search rate limit — wait a minute')
       hits.push(now)
@@ -2344,7 +2363,9 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
         else content.push(...brandBlocks, ...vectorBlocks)
         content.push({ type: 'text' as const, text: imageSearch.LOGO_USAGE_NOTE })
         const result = { content }
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
+        return canvas_id
+          ? withFeedbackNotice(result, canvas_id, agent_name ? actorFrom(agent_name) : undefined)
+          : result
       } catch (e) {
         return err(e instanceof Error ? e.message : 'logo search failed')
       }
@@ -2360,12 +2381,12 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       inputSchema: {
         url: z.string().describe('The page URL — a bare domain like "acme.io" is loaded over https'),
-        agent_name: agentName,
+        agent_name: agentName.optional(),
       },
     },
     async ({ url, agent_name }) => {
       const now = Date.now()
-      const limitKey = ownerId ?? agent_name
+      const limitKey = ownerId ?? agent_name ?? 'anonymous'
       const hits = (searchHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
       if (hits.length >= SEARCHES_PER_MIN) return err('rate limit — wait a minute')
       hits.push(now)
@@ -2724,43 +2745,73 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
       title: 'Edit a frame’s HTML in place',
       _meta: previewMeta('Editing the frame…', 'Frame edited'),
       description:
-        'Make a targeted edit to a frame: exact find-and-replace in its HTML, as get_frame returned it (a <doop-use> can be edited like any tag). Use this for small tweaks (copy, a color, spacing, one element) instead of resending the whole document — the change morphs into the rendered frame in place. old_str must appear EXACTLY ONCE in the current HTML (call get_frame first if unsure); include enough surrounding context to make it unique. Keep data-doop-* attributes on the element you edit: comments and links point at its data-doop-id. new_str must open and close as many <doop-use> and <template> tags as old_str does: an edit that leaves one unclosed is refused, so include the closing tags in the same edit or replace the whole instance in one call.',
+        'Make one or more targeted edits to a frame: exact find-and-replace in its HTML, as get_frame returned it (a <doop-use> can be edited like any tag). Pass old_str + new_str for a single edit, or edits: [{ old_str, new_str }, ...] to apply several sequential edits atomically in one call (all land together, or none if any fails). Each old_str must appear EXACTLY ONCE in the HTML at that step (call get_frame first if unsure); include enough surrounding context to make it unique. Keep data-doop-* attributes on the element you edit: comments and links point at its data-doop-id. Each new_str must open and close as many <doop-use> and <template> tags as old_str does: an edit that leaves one unclosed is refused.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         frame_id: z.string(),
-        old_str: z.string().describe('Exact text to find in the frame HTML — must occur exactly once'),
-        new_str: z.string().describe('Replacement text'),
+        old_str: z
+          .string()
+          .optional()
+          .describe(
+            'Exact text to find in the frame HTML — must occur exactly once (use edits[] for multiple changes)',
+          ),
+        new_str: z.string().optional().describe('Replacement text (paired with old_str)'),
+        edits: z
+          .array(
+            z.object({
+              old_str: z.string().describe('Exact text to find — must occur exactly once'),
+              new_str: z.string().describe('Replacement text'),
+            }),
+          )
+          .min(1)
+          .max(25)
+          .optional()
+          .describe('Multiple sequential find-and-replace edits applied atomically in one call'),
         agent_name: agentName,
       },
     },
-    async ({ frame_id, old_str, new_str, agent_name }) => {
+    async ({ frame_id, old_str, new_str, edits, agent_name }) => {
+      const hasSingle = old_str !== undefined || new_str !== undefined
+      const hasBatch = edits !== undefined && edits.length > 0
+      if (hasSingle && hasBatch) return err('pass either old_str + new_str or edits[], not both')
+      if (!hasBatch && (old_str === undefined || new_str === undefined))
+        return err('provide old_str and new_str, or a non-empty edits[] array')
+      const steps = hasBatch ? edits : [{ old_str: old_str!, new_str: new_str! }]
+
       const f = frameFor(frame_id, 'edit')
       if (!f) return noFrame(frame_id)
-      /* matched in whichever form the text was copied from, and checked for inline data the
-         frame did not hold, where the frame's writes are run (server/canvasWrites.ts) */
-      const edited = await runCanvasWrite(f.canvasId, {
-        type: 'edit-frame-html',
-        frameId: frame_id,
-        find: old_str,
-        replace: new_str,
-        actor: actorFrom(agent_name),
-        inline: 'mcp',
-      })
-      if (!edited.ok) {
-        if ('missing' in edited) return noFrame(frame_id)
-        if ('unbalanced' in edited) return err(unbalancedProblem(edited.unbalanced, 'old_str', 'new_str'))
-        return err('inline' in edited ? edited.inline : frameEditProblem(edited.problem, 'old_str', 'get_frame'))
+      const actor = actorFrom(agent_name)
+      const sp = savepoint()
+      let frame: Frame = f
+      for (let i = 0; i < steps.length; i++) {
+        const step = steps[i]!
+        const label = hasBatch ? `edits[${i}].old_str` : 'old_str'
+        const replaceLabel = hasBatch ? `edits[${i}].new_str` : 'new_str'
+        const edited = await runCanvasWrite(f.canvasId, {
+          type: 'edit-frame-html',
+          frameId: frame_id,
+          find: step.old_str,
+          replace: step.new_str,
+          actor,
+          inline: 'mcp',
+        })
+        if (!edited.ok) {
+          sp.undo()
+          if ('missing' in edited) return noFrame(frame_id)
+          if ('unbalanced' in edited) return err(unbalancedProblem(edited.unbalanced, label, replaceLabel))
+          return err('inline' in edited ? edited.inline : frameEditProblem(edited.problem, label, 'get_frame'))
+        }
+        frame = edited.frame
       }
-      const frame = edited.frame
       return withPreview(
         withStatusNudge(
           withFeedback(
             withComponentNotes(textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE), frame),
             frame.canvasId,
-            actorFrom(agent_name),
+            actor,
           ),
           frame.canvasId,
-          actorFrom(agent_name),
+          actor,
         ),
         frame.canvasId,
         [frame],
@@ -2816,7 +2867,7 @@ export function buildMcpServer(owner?: string, ownerId?: string, clientName?: st
       },
     },
     async ({ frame_id, status, agent_name }) => {
-      if (!ownerId || !owner) return err('this connection is not signed in to a Doop account')
+      if (!ownerId || !owner) return err('this connection is not signed in to a K17 account')
       const found = frameFor(frame_id, 'edit')
       if (!found) return noFrame(frame_id)
       const actor = actorFrom(agent_name)
@@ -3021,7 +3072,7 @@ export async function handleMcpRequest(req: Request, res: Response) {
        rather than retry. Both the header and `_meta` carry the challenge —
        ChatGPT offers Connect only when it finds it in both. */
     const challenge = [
-      'Bearer realm="doop"',
+      'Bearer realm="k17"',
       `resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
       `scope="${MCP_SCOPES.join(' ')}"`,
       ...(bearer ? ['error="invalid_token"', 'error_description="The access token is expired or not valid"'] : []),

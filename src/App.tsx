@@ -1,29 +1,28 @@
 import { startLocalAgent } from './lib/localAgent'
 import { navigate } from './lib/navigate'
-import { useEffect, useRef, useState } from 'react'
-import { Home } from './pages/Home'
-import { Community } from './pages/Community'
-import { Settings } from './pages/Settings'
-import { CanvasPage } from './pages/CanvasPage'
-import { PrototypePage } from './pages/PrototypePage'
-import { AuthPage } from './pages/AuthPage'
-import { DesktopHandoff } from './pages/DesktopHandoff'
-import { EditorConnect } from './pages/EditorConnect'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { EDITOR_CONNECT_PATH } from '../shared/editorConnect'
-import { DesktopSignIn } from './pages/DesktopSignIn'
-import { DesktopConnect } from './pages/DesktopConnect'
+import { CLI_CONNECT_PATH } from '../shared/cliConnect'
 import { DESKTOP_CONNECT_PATH } from '../shared/desktopConnect'
-import { DesktopCodexSetup } from './pages/DesktopCodexSetup'
 import { CODEX_SETUP_PATH } from './lib/codexConnection'
-import { OAuthConsent } from './pages/OAuthConsent'
 import { DESKTOP_HANDOFF_PATH, DESKTOP_SIGNIN_PATH } from './lib/desktopAuth'
-import { Admin } from './pages/Admin'
-import { Automations } from './pages/Automations'
-import { AutomationEditor } from './pages/AutomationEditor'
-import { Integrations } from './pages/Integrations'
-import { Workspace } from './pages/Workspace'
-import { UpgradeHost } from './components/UpgradeHost'
-import { FeedbackHost } from './components/FeedbackModal'
+
+const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })))
+const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })))
+const CanvasPage = lazy(() => import('./pages/CanvasPage').then((m) => ({ default: m.CanvasPage })))
+const PrototypePage = lazy(() => import('./pages/PrototypePage').then((m) => ({ default: m.PrototypePage })))
+const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })))
+const DesktopHandoff = lazy(() => import('./pages/DesktopHandoff').then((m) => ({ default: m.DesktopHandoff })))
+const EditorConnect = lazy(() => import('./pages/EditorConnect').then((m) => ({ default: m.EditorConnect })))
+const CliConnect = lazy(() => import('./pages/CliConnect').then((m) => ({ default: m.CliConnect })))
+const DesktopSignIn = lazy(() => import('./pages/DesktopSignIn').then((m) => ({ default: m.DesktopSignIn })))
+const DesktopConnect = lazy(() => import('./pages/DesktopConnect').then((m) => ({ default: m.DesktopConnect })))
+const DesktopCodexSetup = lazy(() =>
+  import('./pages/DesktopCodexSetup').then((m) => ({ default: m.DesktopCodexSetup })),
+)
+const OAuthConsent = lazy(() => import('./pages/OAuthConsent').then((m) => ({ default: m.OAuthConsent })))
+const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin })))
+const Workspace = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Workspace })))
 import { authClient } from './lib/auth'
 import { useStore } from './lib/store'
 import { setName } from './lib/identity'
@@ -57,6 +56,14 @@ function reportProviderSignup() {
 }
 
 export function App() {
+  return (
+    <Suspense fallback={<div className="fixed inset-0 bg-code" />}>
+      <AppInner />
+    </Suspense>
+  )
+}
+
+function AppInner() {
   const [route, setRoute] = useState(location.pathname + location.search)
   const path = route.split('?')[0]!
   const { data: session, isPending } = authClient.useSession()
@@ -141,6 +148,35 @@ export function App() {
     if (localAgentUser) return startLocalAgent(localAgentUser)
   }, [localAgentUser])
 
+  /* Render /c/<id>/proto immediately (guests + logged-in) without AuthScreen flash */
+  const protoId = path.match(/^\/c\/([^/]+)\/proto\/?$/)?.[1]
+  if (protoId && !signInRequired && !guestAuth)
+    return (
+      <ShellDragBar>
+        <PrototypePage
+          canvasId={protoId}
+          key={protoId}
+          guest={!session}
+          onSignIn={() => {
+            try {
+              sessionStorage.setItem('doop:protoOpenComments', protoId)
+            } catch {
+              /* ignore storage errors */
+            }
+            setGuestAuth('signin')
+          }}
+          onEdit={
+            session
+              ? undefined
+              : () => {
+                  history.pushState(null, '', `/c/${protoId}`)
+                  setGuestAuth('signin')
+                }
+          }
+        />
+      </ShellDragBar>
+    )
+
   if (isPending && !sessionChecked)
     return (
       <>
@@ -195,6 +231,20 @@ export function App() {
     return (
       <>
         <ShellDragBar />
+        {guestAuth && canvasId && (
+          <button
+            type="button"
+            onClick={() => {
+              const backTo = `/c/${canvasId}/proto`
+              history.replaceState(null, '', backTo)
+              setRoute(backTo)
+              setGuestAuth(null)
+            }}
+            className="fixed top-4 left-4 z-50 rounded-pill border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink shadow-pop transition-colors hover:bg-surface-2"
+          >
+            ← Quay lại màn demo
+          </button>
+        )}
         <AuthPage initialMode={guestAuth ?? undefined} />
       </>
     )
@@ -217,32 +267,20 @@ export function App() {
     <DesktopHandoff />
   ) : path === EDITOR_CONNECT_PATH ? (
     <EditorConnect email={session.user.email} />
+  ) : path === CLI_CONNECT_PATH ? (
+    <CliConnect email={session.user.email} />
   ) : path === '/oauth/consent' ? (
     <OAuthConsent email={session.user.email} />
   ) : path.startsWith('/admin') ? (
     <Admin />
   ) : path.startsWith('/settings') ? (
     <Settings />
-  ) : path.startsWith('/community') ? (
-    <Community />
-  ) : path.startsWith('/integrations') ? (
-    <Integrations />
   ) : path.match(/^\/w\/([^/]+)/) ? (
     <Workspace workspaceId={path.match(/^\/w\/([^/]+)/)![1]!} key={path} />
-  ) : path.match(/^\/automations\/([^/]+)/) ? (
-    <AutomationEditor automationId={path.match(/^\/automations\/([^/]+)/)![1]!} key={path} />
-  ) : path.startsWith('/automations') ? (
-    <Automations />
   ) : (
     <Home />
   )
-  const page = (
-    <>
-      {screen}
-      <UpgradeHost />
-      <FeedbackHost />
-    </>
-  )
+  const page = screen
 
   /* The banner is not decoration: an impersonated session looks exactly like
      being signed in as that person, and forgetting you are in one is how

@@ -195,7 +195,7 @@ export function ShareModal({
   async function copy() {
     setError(null)
     try {
-      await navigator.clipboard.writeText(`${location.origin}/c/${canvas.id}`)
+      await navigator.clipboard.writeText(`${location.origin}/c/${canvas.id}/proto`)
       posthog.capture('canvas_link_shared')
       onCopied()
     } catch {
@@ -345,16 +345,6 @@ export function ShareModal({
           <p className="mx-[2px] mt-2 text-label text-ink-faint">
             {t('panels.shareLinkSharingOff', { name: workspace.name })}
           </p>
-        )}
-        {isOwner && !sharingOff && (
-          <CommunityListing canvas={canvas} busy={busy} setBusy={setBusy} setError={setError} onChange={onChange} />
-        )}
-        {upgrade && (
-          <UpgradeModal
-            workspaceId={upgrade}
-            reason={t('panels.shareUpgradeReason')}
-            onClose={() => setUpgrade(null)}
-          />
         )}
       </>
     </Modal>

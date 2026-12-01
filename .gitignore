@@ -25,3 +25,5 @@ storybook-static/
 
 # Playwright MCP snapshots, logs and screenshots
 .playwright-mcp/
+
+graphify-out/*

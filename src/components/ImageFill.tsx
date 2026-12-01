@@ -207,7 +207,7 @@ export function ImagePicker({
             disabled={disabled}
           >
             <span className="size-5 flex-none overflow-hidden rounded-tag bg-surface">
-              {src && <img src={src} alt="" className="size-full object-cover" />}
+              {src && <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />}
             </span>
             <span className="truncate">{t('inspector.image')}</span>
           </Button>
@@ -279,7 +279,15 @@ export function ImagePicker({
               disabled={!!busy || disabled}
               onClick={() => input.current?.click()}
             >
-              {src && <img src={src} alt={t('inspector.currentImage')} className="size-full object-contain" />}
+              {src && (
+                <img
+                  src={src}
+                  alt={t('inspector.currentImage')}
+                  loading="lazy"
+                  decoding="async"
+                  className="size-full object-contain"
+                />
+              )}
               <span
                 className={`absolute inset-0 flex items-center justify-center bg-ink/15 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ${busy ? 'opacity-100' : 'opacity-0'}`}
               >

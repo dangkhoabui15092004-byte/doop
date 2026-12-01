@@ -54,8 +54,18 @@ for (const [network, prefix] of [
   blockedIpv6.addSubnet(network, prefix, 'ipv6')
 }
 
+function isLocalhostAllowed(): boolean {
+  return process.env.ALLOW_LOCALHOST_IMPORT === 'true'
+}
+
+function isLoopbackHost(raw: string): boolean {
+  const h = raw.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.localhost')
+}
+
 function isPrivateIp(rawIp: string): boolean {
   const ip = rawIp.replace(/^\[|\]$/g, '')
+  if (isLocalhostAllowed() && (ip === '127.0.0.1' || ip === '::1')) return false
   const family = net.isIP(ip)
   if (family === 0) return true
   return family === 4 ? blockedIpv4.check(ip, 'ipv4') : blockedIpv6.check(ip, 'ipv6')
@@ -74,6 +84,7 @@ export function parsePublicHttpUrl(raw: string): URL {
   const host = url.hostname.toLowerCase().replace(/\.$/, '')
   const ipHost = host.replace(/^\[|\]$/g, '')
   const isIp = net.isIP(ipHost) !== 0
+  if (isLocalhostAllowed() && isLoopbackHost(host)) return url
   if (
     host === 'localhost' ||
     host.endsWith('.localhost') ||
@@ -142,19 +153,29 @@ async function fetchResolvedPublicUrl(
   resolved: ResolvedPublicUrl,
   init: Omit<UndiciRequestInit, 'dispatcher'> = {},
 ): Promise<Response> {
+  if ('Bun' in globalThis) {
+    return (await fetch(resolved.url, {
+      ...(init as RequestInit),
+      redirect: (init.redirect as RequestRedirect) ?? 'manual',
+    })) as unknown as Response
+  }
   const dispatcher = new Agent({
     connect: { lookup: createPinnedLookup(resolved.url.hostname.replace(/^\[|\]$/g, ''), resolved.addresses) },
     connections: 1,
     pipelining: 0,
   })
+  const closeDispatcher = () => {
+    const fn = (dispatcher as { close?: () => Promise<void> }).close
+    return typeof fn === 'function' ? fn.call(dispatcher).catch(() => {}) : Promise.resolve()
+  }
   try {
     const response = await undiciFetch(resolved.url, { ...init, dispatcher })
     /* Graceful close waits for the returned body to be consumed, then drops
        the one-request pool instead of caching attacker-selected origins. */
-    void dispatcher.close()
+    void closeDispatcher()
     return response as unknown as Response
   } catch (error) {
-    await dispatcher.close().catch(() => {})
+    await closeDispatcher()
     throw error
   }
 }
@@ -165,6 +186,13 @@ export async function fetchPinnedPublicUrl(
   raw: string | URL,
   init: Omit<UndiciRequestInit, 'dispatcher'> = {},
 ): Promise<Response> {
+  const parsed = parsePublicHttpUrl(String(raw))
+  if (isLocalhostAllowed() && isLoopbackHost(parsed.hostname)) {
+    return (await fetch(parsed, {
+      ...(init as RequestInit),
+      redirect: (init.redirect as RequestRedirect) ?? 'manual',
+    })) as unknown as Response
+  }
   return fetchResolvedPublicUrl(await resolvePublicNetworkUrl(raw), { ...init, redirect: init.redirect ?? 'manual' })
 }
 
@@ -270,8 +298,12 @@ export async function guardPublicPageRequests(
           await request.continue()
           return
         }
+        if (isLocalhostAllowed() && isLoopbackHost(requested.hostname)) {
+          await request.continue()
+          return
+        }
         parsePublicHttpUrl(raw)
-        if (offNetwork) {
+        if (offNetwork || isLocalhostAllowed()) {
           await request.continue()
           return
         }
