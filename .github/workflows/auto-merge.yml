@@ -1,0 +1,30 @@
+name: Auto Merge PR
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.login == github.repository_owner
+    steps:
+      - name: Enable auto-merge or merge PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if ! gh pr merge --auto --squash "$PR_URL" 2>/tmp/merge.err; then
+            cat /tmp/merge.err
+            if grep -qiE "not allowed|not in clean status|protected branch|branch protection" /tmp/merge.err; then
+              gh pr merge --squash "$PR_URL"
+            else
+              exit 1
+            fi
+          fi
