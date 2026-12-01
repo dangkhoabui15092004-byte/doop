@@ -74,7 +74,8 @@ export function createFigmaRouter(deps: {
     if (!req.user?.id) return res.status(401).json({ error: 'sign in required' })
     const clientId = String(req.body?.clientId ?? '').trim()
     const clientSecret = String(req.body?.clientSecret ?? '').trim()
-    const returnTo = typeof req.body?.returnTo === 'string' && req.body.returnTo.startsWith('/') ? req.body.returnTo : '/'
+    const returnTo =
+      typeof req.body?.returnTo === 'string' && req.body.returnTo.startsWith('/') ? req.body.returnTo : '/'
     const s = readStore()
     const finalId = clientId || s.clientId || ''
     const finalSecret = clientSecret || s.clientSecret || ''
@@ -156,7 +157,10 @@ export function createFigmaRouter(deps: {
     if (!accessToken) return res.status(401).json({ error: 'Chưa kết nối tài khoản Figma' })
 
     const parsed = parseFigmaUrl(String(req.body?.url ?? ''))
-    if (!parsed) return res.status(400).json({ error: 'Link Figma không hợp lệ (cần dạng figma.com/design/... hoặc figma.com/file/...)' })
+    if (!parsed)
+      return res
+        .status(400)
+        .json({ error: 'Link Figma không hợp lệ (cần dạng figma.com/design/... hoặc figma.com/file/...)' })
 
     const headers = { Authorization: `Bearer ${accessToken}` }
     try {
@@ -166,7 +170,8 @@ export function createFigmaRouter(deps: {
           `https://api.figma.com/v1/files/${parsed.fileKey}/nodes?ids=${encodeURIComponent(parsed.nodeId)}&depth=2`,
           { headers },
         )
-        if (!nr.ok) return res.status(400).json({ error: `Figma API lỗi (${nr.status}) — kiểm tra quyền truy cập file` })
+        if (!nr.ok)
+          return res.status(400).json({ error: `Figma API lỗi (${nr.status}) — kiểm tra quyền truy cập file` })
         type FigmaNode = {
           id: string
           name: string
@@ -195,11 +200,23 @@ export function createFigmaRouter(deps: {
         const fr = await fetch(`https://api.figma.com/v1/files/${parsed.fileKey}?depth=2`, { headers })
         if (!fr.ok) return res.status(400).json({ error: `Figma API lỗi (${fr.status})` })
         const fj = (await fr.json()) as {
-          document?: { children?: Array<{ children?: Array<{ id: string; name: string; type: string; absoluteBoundingBox?: { width: number; height: number } }> }> }
+          document?: {
+            children?: Array<{
+              children?: Array<{
+                id: string
+                name: string
+                type: string
+                absoluteBoundingBox?: { width: number; height: number }
+              }>
+            }>
+          }
         }
         const children = fj.document?.children?.[0]?.children ?? []
-        const frames = children.filter((c) => c.type === 'FRAME' || c.type === 'COMPONENT' || c.type === 'SECTION').slice(0, 6)
-        if (!frames.length) return res.status(404).json({ error: 'Không tìm thấy frame nào ở trang đầu tiên của file Figma' })
+        const frames = children
+          .filter((c) => c.type === 'FRAME' || c.type === 'COMPONENT' || c.type === 'SECTION')
+          .slice(0, 6)
+        if (!frames.length)
+          return res.status(404).json({ error: 'Không tìm thấy frame nào ở trang đầu tiên của file Figma' })
         for (const f of frames) {
           targets.push({
             id: f.id,
@@ -225,7 +242,7 @@ export function createFigmaRouter(deps: {
         const frame = actions.createFrame(
           req.params.id,
           { name: item.name, width: item.width, height: item.height, html },
-          { kind: 'human', name: req.user!.name, id: req.user!.id },
+          { kind: 'user', name: req.user!.name, color: '#6366f1' },
         )
         if (frame) created.push(frame.id)
       }

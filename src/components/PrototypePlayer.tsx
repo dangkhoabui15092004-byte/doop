@@ -187,8 +187,7 @@ export function PrototypePlayer({
   /* comment mode (C, or the toolbar's bubble): clicks on the screen pin
      comments instead of playing the prototype */
   const linkAccess = useStore((s) => s.canvas?.linkAccess)
-  const canComment =
-    useStore(canCommentOpenCanvas) || (guest && (linkAccess === 'comment' || linkAccess === 'edit'))
+  const canComment = useStore(canCommentOpenCanvas) || (guest && (linkAccess === 'comment' || linkAccess === 'edit'))
   const [commenting, setCommentingState] = useState(false)
   const commentingRef = useRef(false)
   const setCommenting = (next: boolean) => {
@@ -581,6 +580,7 @@ export function PrototypePlayer({
             )}
             <ScalingMenu scaling={scaling} onChange={setScaling} />
             {shownFrame && (
+              // eslint-disable-next-line no-restricted-syntax -- custom dark-overlay pill button
               <button
                 type="button"
                 onClick={() => {
@@ -589,9 +589,7 @@ export function PrototypePlayer({
                 }}
                 className={cn(
                   'ml-1 rounded-pill px-2.5 py-1 text-caption font-medium transition-colors',
-                  protoCommentsOpen
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-white/15 text-code-ink hover:bg-white/25',
+                  protoCommentsOpen ? 'bg-blue-600 text-white' : 'bg-white/15 text-code-ink hover:bg-white/25',
                 )}
               >
                 Góp ý
@@ -601,6 +599,7 @@ export function PrototypePlayer({
               </button>
             )}
             {!onClose && onEdit && (
+              // eslint-disable-next-line no-restricted-syntax -- custom dark-overlay pill button
               <button
                 type="button"
                 onClick={onEdit}

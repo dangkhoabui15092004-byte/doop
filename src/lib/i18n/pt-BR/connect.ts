@@ -78,8 +78,7 @@ export const connect: Catalog['connect'] = {
   chatgptAddAfter: '. Entre no K17 quando solicitado e instale o plugin criado.',
   chatgptPointWithPrompt:
     'Inicie um novo chat, digite @ e selecione K17, depois envie isto como sua primeira mensagem.',
-  chatgptPointNoPrompt:
-    'Inicie um novo chat, digite @ e selecione K17, depois diga em qual canvas ele deve trabalhar.',
+  chatgptPointNoPrompt: 'Inicie um novo chat, digite @ e selecione K17, depois diga em qual canvas ele deve trabalhar.',
 
   codexLede: 'Adicione o K17 pelo app desktop, entre e comece a desenhar com o Codex.',
   codexAddTitle: 'Adicione o K17 ao Codex',

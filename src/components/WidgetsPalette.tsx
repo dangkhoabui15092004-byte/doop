@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax */
 import { useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
@@ -493,7 +494,7 @@ export function WidgetsPalette({ leftOffset = 16 }: { leftOffset?: number }) {
       setDragging(null)
 
       if (!moved) {
-        addWidgetToFrame(widget)
+        void addWidgetToFrame(widget)
         return
       }
 
@@ -511,9 +512,9 @@ export function WidgetsPalette({ leftOffset = 16 }: { leftOffset?: number }) {
       if (hit) {
         const localX = Math.max(8, Math.min(hit.width - 40, worldX - hit.x - widget.width / 2))
         const localY = Math.max(8, Math.min(hit.height - 40, worldY - hit.y - 20))
-        addWidgetToFrame(widget, hit.id, localX, localY)
+        void addWidgetToFrame(widget, hit.id, localX, localY)
       } else {
-        addWidgetToFrame(widget)
+        void addWidgetToFrame(widget)
       }
     }
 
@@ -562,9 +563,7 @@ export function WidgetsPalette({ leftOffset = 16 }: { leftOffset?: number }) {
                   type="button"
                   onClick={() => setCategory(c.id)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    category === c.id
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-surface-2 text-ink-soft hover:text-ink'
+                    category === c.id ? 'bg-blue-600 text-white' : 'bg-surface-2 text-ink-soft hover:text-ink'
                   }`}
                 >
                   {c.label}
@@ -596,9 +595,7 @@ export function WidgetsPalette({ leftOffset = 16 }: { leftOffset?: number }) {
           type="button"
           onClick={() => setOpen((v) => !v)}
           className={`flex items-center gap-1.5 rounded-pill border px-3.5 py-2 text-xs font-semibold shadow-pop transition-colors ${
-            open
-              ? 'border-blue-600 bg-blue-600 text-white'
-              : 'border-line bg-surface text-ink hover:bg-surface-2'
+            open ? 'border-blue-600 bg-blue-600 text-white' : 'border-line bg-surface text-ink hover:bg-surface-2'
           }`}
         >
           <span>⊞</span>

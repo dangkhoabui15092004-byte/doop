@@ -55,11 +55,15 @@ for (const [network, prefix] of [
 }
 
 function isLocalhostAllowed(): boolean {
+  // eslint-disable-next-line no-restricted-syntax -- dynamic runtime toggle for local dev/import
   return process.env.ALLOW_LOCALHOST_IMPORT === 'true'
 }
 
 function isLoopbackHost(raw: string): boolean {
-  const h = raw.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  const h = raw
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
   return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.localhost')
 }
 

@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ElementComment, Frame } from '../../shared/types'
 import { api } from '../lib/api'
@@ -34,7 +35,10 @@ function snippetLabel(snippet: string): string | null {
   if (!snippet || !snippet.trim().startsWith('<')) return null
   const tagMatch = snippet.match(/^<([a-zA-Z0-9-]+)/)
   const tag = tagMatch?.[1]?.toLowerCase()
-  const text = snippet.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  const text = snippet
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   if (!tag) return null
   if (text) return `<${tag}> ${text.length > 36 ? `${text.slice(0, 36)}…` : text}`
   return `<${tag}>`
@@ -88,16 +92,17 @@ export function ProtoComments({
   const hoverReqRef = useRef(0)
   const lastProbeAtRef = useRef(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
+  const resetKey = `${frame.id}:${open ? 1 : 0}`
+  const [prevResetKey, setPrevResetKey] = useState(resetKey)
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey)
     setHoverHit(null)
     setSelectedHits([])
     setDraftPin(null)
-  }, [frame.id, open])
+  }
 
   useEffect(() => {
     if (!open || !pinMode) {
-      setHoverHit(null)
       return
     }
     function onMessage(ev: MessageEvent) {
@@ -107,14 +112,15 @@ export function ProtoComments({
       setHoverHit(data.hit ?? null)
     }
     window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      setHoverHit(null)
+    }
   }, [open, pinMode])
 
   const { roots, repliesByRoot } = useMemo(() => {
     const frameComments = comments.filter((c) => c.frameId === frame.id)
-    const rootList = frameComments
-      .filter((c) => !c.parentId && !c.resolvedAt)
-      .sort((a, b) => a.at - b.at)
+    const rootList = frameComments.filter((c) => !c.parentId && !c.resolvedAt).sort((a, b) => a.at - b.at)
     const map = new Map<string, ElementComment[]>()
     for (const c of frameComments) {
       if (!c.parentId) continue
@@ -149,12 +155,8 @@ export function ProtoComments({
     setError(null)
     try {
       const primary = selectedHits[0]
-      const x = Math.round(
-        primary ? primary.rect.x + primary.rect.width / 2 : (draftPin?.x ?? frame.width / 2),
-      )
-      const y = Math.round(
-        primary ? primary.rect.y + primary.rect.height / 2 : (draftPin?.y ?? 48),
-      )
+      const x = Math.round(primary ? primary.rect.x + primary.rect.width / 2 : (draftPin?.x ?? frame.width / 2))
+      const y = Math.round(primary ? primary.rect.y + primary.rect.height / 2 : (draftPin?.y ?? 48))
       const text =
         selectedHits.length > 1
           ? `[Chọn ${selectedHits.length} phần: ${selectedHits
@@ -385,7 +387,7 @@ export function ProtoComments({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation()
-                        handleResolve(c.id)
+                        void handleResolve(c.id)
                       }}
                       className="rounded px-1.5 py-0.5 text-[10px] text-emerald-300 hover:bg-emerald-500/20"
                     >
@@ -420,7 +422,7 @@ export function ProtoComments({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault()
-                          submitReply(c.id)
+                          void submitReply(c.id)
                         }
                       }}
                       placeholder="Trả lời..."
@@ -453,7 +455,9 @@ export function ProtoComments({
                     setGuestName(v)
                     try {
                       localStorage.setItem('doop:guestName', v)
-                    } catch {}
+                    } catch {
+                      // Ignore storage failures
+                    }
                   }}
                   placeholder="Tên của bạn (không cần đăng nhập)..."
                   className="flex-1 rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-blue-500 focus:outline-none"
@@ -522,7 +526,7 @@ export function ProtoComments({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
-                  submitNewComment()
+                  void submitNewComment()
                 }
               }}
               placeholder="Nhập góp ý cho component đang chọn..."

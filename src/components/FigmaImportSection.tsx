@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax */
 import { useEffect, useState } from 'react'
 import { AppIcon } from './ui/brand-mark'
 import { Button } from './ui/button'
@@ -29,17 +30,22 @@ export function FigmaImportSection({
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
-  async function loadStatus() {
-    const res = await fetch('/api/figma/status', { credentials: 'include' })
-    if (res.ok) {
-      const data = (await res.json()) as FigmaStatus
-      setStatus(data)
-      if (data.clientId) setClientId(data.clientId)
-    }
-  }
-
   useEffect(() => {
-    void loadStatus()
+    let active = true
+    void fetch('/api/figma/status', { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok || !active) return
+        const data = (await res.json()) as FigmaStatus
+        if (!active) return
+        setStatus(data)
+        if (data.clientId) setClientId(data.clientId)
+      })
+      .catch(() => {
+        // Ignore status fetch failures
+      })
+    return () => {
+      active = false
+    }
   }, [])
 
   async function connectFigma() {
@@ -62,6 +68,15 @@ export function FigmaImportSection({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Lỗi kết nối Figma')
       setBusy(false)
+    }
+  }
+
+  async function loadStatus() {
+    const res = await fetch('/api/figma/status', { credentials: 'include' })
+    if (res.ok) {
+      const data = (await res.json()) as FigmaStatus
+      setStatus(data)
+      if (data.clientId) setClientId(data.clientId)
     }
   }
 

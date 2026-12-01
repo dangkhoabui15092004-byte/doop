@@ -1,23 +1,19 @@
 import { useEffect, useState } from 'react'
-import { COMMUNITY_CATEGORIES, type ClientCanvas, type CommunityCategory } from '../../shared/types'
+import type { ClientCanvas, WorkspaceSummary } from '../../shared/types'
 import { toLinkAccess, type LinkAccess } from '../../shared/canvasRole'
 import { navigate } from '../App'
-import type { WorkspaceSummary } from '../../shared/types'
 import { api, ApiError, paywalledWorkspace, type CanvasMember } from '../lib/api'
-import { PERSONAL_WORKSPACE, UpgradeModal } from './WorkspaceModals'
+import { PERSONAL_WORKSPACE } from './WorkspaceModals'
 import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
-import { Checkbox } from './ui/checkbox'
 import { IconButton } from './ui/icon-button'
 import { BuildingIcon, CopyIcon, XIcon } from './ui/icons'
 import { Input } from './ui/input'
 import { PersonRow } from './ui/list'
 import { Modal, ModalTitle } from './ui/modal'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
-import { Textarea } from './ui/textarea'
-import { ToggleChipGroup, ToggleChipItem } from './ui/toggle-chip'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
 
 type ShareableCanvas = Pick<
@@ -43,16 +39,6 @@ const LINK_ACCESS_SUMMARY: Record<LinkAccess, PlainMessageKey> = {
   edit: 'panels.shareSummaryEdit',
 }
 
-/* the gallery shelves; the ids are what the server stores */
-const CATEGORY_LABELS: Record<CommunityCategory, PlainMessageKey> = {
-  website: 'panels.shareCategoryWebsite',
-  app: 'panels.shareCategoryApp',
-  dashboard: 'panels.shareCategoryDashboard',
-  mobile: 'panels.shareCategoryMobile',
-  marketing: 'panels.shareCategoryMarketing',
-  other: 'panels.shareCategoryOther',
-}
-
 const LINK_ACCESS_ORDER: readonly LinkAccess[] = ['none', 'view', 'comment', 'edit']
 
 /* One sharing surface for the canvas and dashboard. The caller owns canvas
@@ -74,7 +60,6 @@ export function ShareModal({
   const storedLinkAccess = toLinkAccess(canvas.linkAccess)
   const [people, setPeople] = useState<CanvasMember[] | null>(null)
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
-  const [upgrade, setUpgrade] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -118,13 +103,12 @@ export function ShareModal({
       })
     } catch (caught) {
       const walled = paywalledWorkspace(caught)
-      if (walled) setUpgrade(walled)
-      else
-        setError(
-          caught instanceof ApiError
+      setError(
+        walled ??
+          (caught instanceof ApiError
             ? String(caught.body.error ?? t('panels.shareMoveFailed'))
-            : t('panels.shareMoveFailed'),
-        )
+            : t('panels.shareMoveFailed')),
+      )
     } finally {
       setBusy(false)
     }
@@ -348,96 +332,5 @@ export function ShareModal({
         )}
       </>
     </Modal>
-  )
-}
-
-/* The gallery is opt-in and owner-only. Listing hands out previews and
-   copies, never access — so it sits apart from the access controls above,
-   with its own switch and its own blurb. */
-function CommunityListing({
-  canvas,
-  busy,
-  setBusy,
-  setError,
-  onChange,
-}: {
-  canvas: ShareableCanvas
-  busy: boolean
-  setBusy: (busy: boolean) => void
-  setError: (error: string | null) => void
-  onChange: (patch: SharePatch) => void
-}) {
-  const published = canvas.publishedAt !== undefined
-  const [description, setDescription] = useState(canvas.description ?? '')
-  const [category, setCategory] = useState<CommunityCategory>(canvas.category ?? 'website')
-  const dirty = published && (description.trim() !== (canvas.description ?? '') || category !== canvas.category)
-  const t = useT()
-
-  async function save(next: boolean) {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      if (next) {
-        const listing = await api.publishCanvas(canvas.id, { description: description.trim(), category })
-        if (!published) posthog.capture('canvas_published')
-        onChange(listing)
-      } else {
-        await api.unpublishCanvas(canvas.id)
-        posthog.capture('canvas_unpublished')
-        onChange({ publishedAt: undefined, description: undefined, category: undefined })
-      }
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? String(caught.body.error ?? t('panels.sharePublishFailed'))
-          : t('panels.sharePublishFailed'),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="mt-3.5 border-t border-line-soft pt-3.5">
-      <label
-        className="flex cursor-pointer items-center gap-2 text-body font-medium text-ink"
-        title={t('panels.shareGalleryTitle')}
-      >
-        <Checkbox checked={published} disabled={busy} onChange={(event) => save(event.target.checked)} />
-        {t('panels.shareGallery')}
-      </label>
-      <p className="mt-1 pl-[26px] text-label leading-snug text-ink-faint">{t('panels.shareGalleryBlurb')}</p>
-      {published && (
-        <div className="mt-3 flex flex-col gap-2.5 pl-[26px]">
-          <Textarea
-            rows={2}
-            maxLength={280}
-            variant="well"
-            placeholder={t('panels.shareDescriptionPlaceholder')}
-            value={description}
-            disabled={busy}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-          <ToggleChipGroup
-            aria-label={t('panels.shareShelf')}
-            className="gap-1.5"
-            value={category}
-            onValueChange={(next) => setCategory(next as CommunityCategory)}
-          >
-            {COMMUNITY_CATEGORIES.map((value) => (
-              <ToggleChipItem key={value} value={value} size="sm" disabled={busy}>
-                {t(CATEGORY_LABELS[value])}
-              </ToggleChipItem>
-            ))}
-          </ToggleChipGroup>
-          {dirty && (
-            <Button size="sm" className="self-start" disabled={busy} onClick={() => save(true)}>
-              {t('panels.shareUpdateListing')}
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
   )
 }

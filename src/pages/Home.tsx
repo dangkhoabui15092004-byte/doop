@@ -357,7 +357,9 @@ export function Home() {
                   await navigator.clipboard.writeText(data.url)
                   setWsShareCopied(true)
                   setTimeout(() => setWsShareCopied(false), 2000)
-                } catch {}
+                } catch {
+                  // Ignore clipboard failures
+                }
               }}
             >
               {wsShareCopied ? 'Đã copy link!' : 'Chia sẻ Workspace'}

@@ -22,7 +22,6 @@ import { IconButton } from './ui/icon-button'
 import { Button } from './ui/button'
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 import {
-  BlocksIcon,
   BuildingIcon,
   CirclePlusIcon,
   CreditCardIcon,
@@ -38,8 +37,6 @@ import {
   BookOpenIcon,
   UserIcon,
   UsersIcon,
-  WebIcon,
-  WorkflowIcon,
   MegaphoneIcon,
   RocketIcon,
 } from './ui/icons'
