@@ -2,6 +2,7 @@ import { startLocalAgent } from './lib/localAgent'
 import { navigate } from './lib/navigate'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { EDITOR_CONNECT_PATH } from '../shared/editorConnect'
+import { CLI_CONNECT_PATH } from '../shared/cliConnect'
 import { DESKTOP_CONNECT_PATH } from '../shared/desktopConnect'
 import { CODEX_SETUP_PATH } from './lib/codexConnection'
 import { DESKTOP_HANDOFF_PATH, DESKTOP_SIGNIN_PATH } from './lib/desktopAuth'
@@ -13,9 +14,12 @@ const PrototypePage = lazy(() => import('./pages/PrototypePage').then((m) => ({ 
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })))
 const DesktopHandoff = lazy(() => import('./pages/DesktopHandoff').then((m) => ({ default: m.DesktopHandoff })))
 const EditorConnect = lazy(() => import('./pages/EditorConnect').then((m) => ({ default: m.EditorConnect })))
+const CliConnect = lazy(() => import('./pages/CliConnect').then((m) => ({ default: m.CliConnect })))
 const DesktopSignIn = lazy(() => import('./pages/DesktopSignIn').then((m) => ({ default: m.DesktopSignIn })))
 const DesktopConnect = lazy(() => import('./pages/DesktopConnect').then((m) => ({ default: m.DesktopConnect })))
-const DesktopCodexSetup = lazy(() => import('./pages/DesktopCodexSetup').then((m) => ({ default: m.DesktopCodexSetup })))
+const DesktopCodexSetup = lazy(() =>
+  import('./pages/DesktopCodexSetup').then((m) => ({ default: m.DesktopCodexSetup })),
+)
 const OAuthConsent = lazy(() => import('./pages/OAuthConsent').then((m) => ({ default: m.OAuthConsent })))
 const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin })))
 const Workspace = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Workspace })))
@@ -263,6 +267,8 @@ function AppInner() {
     <DesktopHandoff />
   ) : path === EDITOR_CONNECT_PATH ? (
     <EditorConnect email={session.user.email} />
+  ) : path === CLI_CONNECT_PATH ? (
+    <CliConnect email={session.user.email} />
   ) : path === '/oauth/consent' ? (
     <OAuthConsent email={session.user.email} />
   ) : path.startsWith('/admin') ? (

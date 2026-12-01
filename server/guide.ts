@@ -37,7 +37,7 @@ export const GUIDE_TOPIC_SUMMARIES: Record<GuideTopic, string> = {
 /** The check a frame-writing tool's description asks for, at the moment the HTML is written:
  *  MCP's create_frame, append_frame_html and set_frame_html and the resident's matching tools. */
 export const COMPOSE_CHECK =
-  "Before you send the HTML, check it against the canvas's component system: is anything here a part of the system you are redrawing (use <doop-use>), or a reusable piece the system should gain (create it first)? One-off layout stays plain HTML."
+  "Before you send the HTML, check it against the canvas's component system: is anything here already a component (use <doop-use>), or a shared UI block (header, tab bar, nav, footer, card, row) used across 2+ screens that does not exist as a component yet? If it is shared across screens — even on an existing canvas — create the shared component FIRST (create_component / create_components) and instantiate it with <doop-use>, never copy-pasting shared markup across frames. Only true one-off layout stays plain HTML."
 
 /** The must-do list at the top of the guide and the resident prompt: how a canvas is set up
  *  before its screens, said first so it is not buried under streaming and images. */
@@ -56,7 +56,7 @@ export const SYSTEM_FIRST = `Set up the system, then compose. Work the way a des
 3. **Themes are tokens.** Dark mode, or any other theme, is set_token_themes and
    data-doop-theme on the frame, never a copied frame with its colours changed.
 
-On a canvas that already has tokens and components, use them: get_canvas lists both.`
+On a canvas that already has tokens and components, use them: get_canvas lists both. And whenever you add or spot a UI block shared by 2+ screens (tab bar, header, navigation, footer, repeated card) that is not yet a component, create a shared component for it immediately rather than duplicating HTML across frames.`
 
 /** The taste doctrine every design surface shares. The MCP guide serves it to
  *  external agents and the resident system prompt embeds it verbatim, so the

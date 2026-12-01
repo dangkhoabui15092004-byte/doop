@@ -1,5 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { nanoid } from 'nanoid'
+import sharp from 'sharp'
 import { asc, eq, gt, inArray } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import * as t from './db/schema.ts'
@@ -117,6 +118,22 @@ export interface AssetMeta {
   size: number
 }
 
+/** Re-encode uploaded PNG/JPEG images to WebP when smaller, reducing storage
+ *  and tunnel egress bandwidth without changing GIFs, SVGs, or WebPs. */
+async function optimizeRaster(buf: Buffer, mime: AssetMime): Promise<{ buf: Buffer; mime: AssetMime }> {
+  if (mime !== 'image/png' && mime !== 'image/jpeg') return { buf, mime }
+  try {
+    const webp = await sharp(buf, { failOn: 'none', limitInputPixels: 40_000_000 })
+      .rotate()
+      .webp({ quality: 82 })
+      .toBuffer()
+    if (webp.length > 0 && webp.length < buf.length) return { buf: webp, mime: 'image/webp' }
+  } catch {
+    /* keep original bytes if sharp cannot decode the input */
+  }
+  return { buf, mime }
+}
+
 /** `limit` is the uploader's cap where a person uploads (entitlements.ts
  *  uploadLimit); imports and generated images keep the default. */
 export async function createAsset(
@@ -129,9 +146,10 @@ export async function createAsset(
 ): Promise<AssetMeta> {
   if (buf.length === 0) throw new Error('empty file')
   if (buf.length > limit.bytes) throw new Error(limit.message(buf.length))
-  const mime = sniffMime(buf)
-  if (!mime) throw new Error('unsupported file type — png, jpg, webp, gif and svg are accepted')
-  return storeAsset(buf, { mime, ext: MIME_EXT[mime] }, meta)
+  const detected = sniffMime(buf)
+  if (!detected) throw new Error('unsupported file type — png, jpg, webp, gif and svg are accepted')
+  const optimized = await optimizeRaster(buf, detected)
+  return storeAsset(optimized.buf, { mime: optimized.mime, ext: MIME_EXT[optimized.mime] }, meta)
 }
 
 /** Store bytes whose type the caller has already established (images via

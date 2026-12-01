@@ -282,12 +282,12 @@ describe('what agents read', () => {
     const images = await imagesForFrames(['frame-a', 'frame-b', 'frame-empty'])
     expect(images.get('frame-a')).toEqual(
       expect.arrayContaining([
-        { src: `/a/${shot.id}.png`, description: 'A login form.' },
-        { src: `/a/${pending.id}.png`, description: null },
+        { src: `/a/${shot.id}.${shot.ext}`, description: 'A login form.' },
+        { src: `/a/${pending.id}.${pending.ext}`, description: null },
       ]),
     )
     expect(images.get('frame-a')).toHaveLength(2)
-    expect(images.get('frame-b')).toEqual([{ src: `/a/${shot.id}.png`, description: 'A login form.' }])
+    expect(images.get('frame-b')).toEqual([{ src: `/a/${shot.id}.${shot.ext}`, description: 'A login form.' }])
     expect(images.has('frame-empty')).toBe(false)
     expect(await imagesForFrames([])).toEqual(new Map())
   })

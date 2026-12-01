@@ -43,7 +43,7 @@ import { analyticsConfig } from './analytics.ts'
 import { geminiCloudWorkerFor } from './geminiCloudRuns.ts'
 import http from 'node:http'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import express from 'express'
 import { eq, inArray } from 'drizzle-orm'
@@ -102,13 +102,17 @@ import { encryptionConfigured } from './secretBox.ts'
 import * as authSchema from './db/auth-schema.ts'
 import * as persist from './db/persist.ts'
 import { handleMcpRequest } from './mcp.ts'
+import { mountAgentApi } from './agentApi.ts'
 import { createImportedWebpageFrame } from './webpageImport.ts'
 import { refundUnlessDone } from './chargedWork.ts'
 import { RendererBusyError } from './renderBrowser.ts'
 import { getAsset, reconcileAssetRefs, beginTicketUpload, endTicketUpload, createAsset } from './assets.ts'
+import { negotiateAsset } from './assetOptimize.ts'
+import { compressResponses } from './compress.ts'
 import * as ingest from './ingest.ts'
 import * as agentKeys from './agentKeys.ts'
 import { mountEditorPublicRoutes, mountEditorSessionRoutes } from './editorConnect.ts'
+import { mountCliPublicRoutes, mountCliSessionRoutes } from './cliConnect.ts'
 import * as backgrounds from './backgrounds.ts'
 import { serveIcon } from './iconProxy.ts'
 import { servePhoto } from './photoProxy.ts'
@@ -630,6 +634,7 @@ const app = express()
 /* Railway/Fly terminate TLS in front of us; trust the proxy so req.protocol
    and secure cookies see https, and OAuth metadata echoes the right origin */
 app.set('trust proxy', 1)
+app.use(compressResponses)
 
 app.get('/healthz', (_req, res) => res.json({ ok: true }))
 
@@ -811,18 +816,23 @@ app.get('/a/:id.:ext', async (req, res) => {
   try {
     const found = await getAsset(id)
     if (!found || found.meta.ext !== ext) return res.status(404).end()
-    res.set('Content-Type', found.meta.mime)
+    const isDownload = req.query.download !== undefined
+    const served = isDownload
+      ? { buf: found.buf, mime: found.meta.mime, varied: false }
+      : await negotiateAsset(id, found.buf, found.meta.mime, req.headers.accept)
+    res.set('Content-Type', served.mime)
     res.set('Cache-Control', 'public, max-age=31536000, immutable')
+    if (served.varied) res.vary('Accept')
     res.set('X-Content-Type-Options', 'nosniff')
     /* Fonts load with CORS from sandboxed frames with opaque origins.
        Assets are public by unguessable id. */
     res.set('Access-Control-Allow-Origin', '*')
     /* svg can script when opened as a document — neuter it; <img> embeds
        are unaffected */
-    if (found.meta.mime === 'image/svg+xml')
+    if (served.mime === 'image/svg+xml')
       res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
-    if (req.query.download !== undefined) res.set('Content-Disposition', `attachment; filename="${id}.${ext}"`)
-    res.send(found.buf)
+    if (isDownload) res.set('Content-Disposition', `attachment; filename="${id}.${ext}"`)
+    res.send(served.buf)
   } catch (e) {
     res.status(500).json({ error: e instanceof Error ? e.message : 'asset fetch failed' })
   }
@@ -851,6 +861,35 @@ app.get('/bg/:file', async (req, res) => {
 app.get('/icons/iconify/:prefix/:file', (req, res) => void serveIcon(req, res))
 /* search_images' photos from Doop's origin (server/photoProxy.ts) */
 app.get('/photos/pexels/:file', (req, res) => void servePhoto(req, res))
+
+/* Read-only HTTPS fallback for /c/:id/proto when corporate firewalls or
+   in-app WebViews block WebSocket (wss://) upgrades. Uses the same access
+   gate (canvasRole / guestCanvasRole) and strips private fields for guests. */
+app.get('/api/proto/:canvasId', async (req, res) => {
+  const { canvasId } = req.params as { canvasId: string }
+  try {
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null)
+    const userId = session?.user?.id
+    const meta = store.getCanvas(canvasId)
+    if (!meta) return res.status(userId ? 404 : 401).json({ error: userId ? 'not found' : 'unauthorized' })
+    const role = userId ? canvasRole(userId, meta) : guestCanvasRole(meta)
+    if (!role) return res.status(userId ? 403 : 401).json({ error: userId ? 'forbidden' : 'unauthorized' })
+    await store.load(canvasId)
+    const canvas = store.getCanvas(canvasId)
+    if (!canvas) return res.status(404).json({ error: 'not found' })
+    const opened = canvasForInit(canvas, 'all', { composes: true, sent: new Map(), canvasId: canvas.id })
+    const base = userId
+      ? opened.canvas
+      : (({ guidelines: _g, references: _r, memberIds: _m, ...rest }) => rest)(opened.canvas)
+    res.set('Cache-Control', 'no-store')
+    res.json({
+      canvas: { ...base, role, landingPageId: landingPageOf(canvas), team: teamOfCanvas(canvas) },
+      loadedPageIds: opened.loadedPageIds,
+    })
+  } catch (e) {
+    res.status(500).json({ error: e instanceof Error ? e.message : 'prototype load failed' })
+  }
+})
 
 /* ------------------------------------------------------------------ */
 /* One-time asset uploads: the upload_asset MCP tool mints a ticket and */
@@ -975,6 +1014,9 @@ for (const extension of extensions) {
 
 app.use(express.json({ limit: '10mb' }))
 mountEditorPublicRoutes(app)
+mountCliPublicRoutes(app)
+/* agent keys, not browser sessions: ahead of the session gate on /api */
+mountAgentApi(app)
 app.all('/gemini-cloud/mcp/:id', (req, res, next) => {
   handleGeminiCloudMcp(req, res).catch(next)
 })
@@ -1109,7 +1151,10 @@ app.post(
     const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
     const text = String(req.body?.text ?? '').trim()
     if (!text) return res.status(400).json({ error: 'empty text' })
-    const guestName = String(req.body?.guestName ?? '').trim().slice(0, 60) || 'Khách'
+    const guestName =
+      String(req.body?.guestName ?? '')
+        .trim()
+        .slice(0, 60) || 'Khách'
     const comment = await actions.addElementComment(
       req.params.id,
       { selector, elementId, snippet, text, x, y, elementOrigin },
@@ -1133,7 +1178,10 @@ app.post('/api/public/comments/:id/replies', async (req, res, next) => {
     if (!text || !actions.openThread(req.params.id)) {
       return res.status(404).json({ error: 'thread resolved or empty text' })
     }
-    const guestName = String(req.body?.guestName ?? '').trim().slice(0, 60) || 'Khách'
+    const guestName =
+      String(req.body?.guestName ?? '')
+        .trim()
+        .slice(0, 60) || 'Khách'
     const reply = actions.replyToComment(req.params.id, text, guestName, undefined, 'user')
     if (!reply) return res.status(404).json({ error: 'thread resolved' })
     res.json(reply)
@@ -1164,6 +1212,7 @@ app.use('/api', async (req, res, next) => {
 })
 
 mountEditorSessionRoutes(app)
+mountCliSessionRoutes(app)
 
 /* Frames in REST answers. A client that composes frames itself says so with a header
    (shared/frameCompose.ts) and is answered with their source. Every other one (the
@@ -4077,7 +4126,47 @@ app.get('/sitemap.xml', (_req, res) => {
 /* production: serve the built client */
 if (env.isProduction) {
   const dist = path.join(process.cwd(), 'dist')
-  app.use(express.static(dist))
+  const assetsDir = path.join(dist, 'assets')
+  const ASSET_MIME: Record<string, string> = {
+    '.js': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.wasm': 'application/wasm',
+    '.svg': 'image/svg+xml',
+    '.json': 'application/json; charset=utf-8',
+  }
+  /* Serve pre-compressed Brotli-11 files from dist/assets when available
+     (zero runtime CPU cost and ~15–25% smaller than on-the-fly Brotli-4). */
+  app.use('/assets', (req, res, next) => {
+    if (req.method !== 'GET' || !/\bbr\b/i.test(String(req.headers['accept-encoding'] ?? ''))) return next()
+    const clean = req.path.replace(/^\/+/, '')
+    if (!clean || clean.includes('/') || clean.includes('..')) return next()
+    const mime = ASSET_MIME[path.extname(clean).toLowerCase()]
+    if (!mime) return next()
+    const brFile = path.join(assetsDir, `${clean}.br`)
+    if (!existsSync(brFile)) return next()
+    res.set('Content-Type', mime)
+    res.set('Content-Encoding', 'br')
+    res.vary('Accept-Encoding')
+    res.set('Cache-Control', 'public, max-age=31536000, immutable')
+    res.sendFile(brFile)
+  })
+  /* Vite hashes every file under /assets/, so browsers and edge CDNs
+     (Cloudflare) can cache them for a year without revalidating. */
+  app.use(
+    '/assets',
+    express.static(assetsDir, {
+      maxAge: '1y',
+      immutable: true,
+    }),
+  )
+  app.use(
+    express.static(dist, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html')) res.set('Cache-Control', 'no-cache')
+        else res.set('Cache-Control', 'public, max-age=86400')
+      },
+    }),
+  )
   /* a missing bundle or source map is a 404, not the app shell: HTML served
      as a .js or .map breaks module loads and source map resolution */
   app.get('/assets/*', (_req, res) => res.sendStatus(404))
