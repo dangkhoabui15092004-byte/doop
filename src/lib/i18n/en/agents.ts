@@ -6,8 +6,7 @@ export const agents = {
   descriptionRest:
     'Switch off the built-in agents you do not need, change how they work, or add your own. People reach an agent by @mentioning it in a comment or in the prompt box, and automations can hand it a step.',
   builtIn: 'Built in',
-  builtInNote:
-    'An agent that is off leaves the mention list and the automation steps; work waiting on it goes to K17.',
+  builtInNote: 'An agent that is off leaves the mention list and the automation steps; work waiting on it goes to K17.',
   off: 'Off',
   edited: 'Edited',
   toggle: 'Use {name}',
