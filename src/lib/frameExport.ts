@@ -43,6 +43,19 @@ export function framesPdfUrl(canvasId: string, frames: readonly Frame[]): string
   return `/api/canvases/${encodeURIComponent(canvasId)}/export.pdf?frames=${ids}`
 }
 
+/** Frames of one canvas as a single self-contained interactive offline HTML file.
+ *  Uses `/api/proto/:id/export.html` so both signed-in members and link viewers can download. */
+export function framesHtmlUrl(canvasId: string, frames?: readonly Frame[], raw = false): string {
+  const base = `/api/proto/${encodeURIComponent(canvasId)}/export.html`
+  const params = new URLSearchParams()
+  if (frames && frames.length > 0) {
+    params.set('frames', frames.map((frame) => frame.id).join(','))
+  }
+  if (raw) params.set('raw', '1')
+  const qs = params.toString()
+  return qs ? `${base}?${qs}` : base
+}
+
 /** The server names the file; fall back to `fallback` if the header is
  *  missing or unreadable. */
 function fileNameOf(res: Response, fallback: string): string {
@@ -302,12 +315,24 @@ async function exportOutcome(fetched: Promise<Fetched>): Promise<string | null> 
   return result.note ? `${ready} · ${result.note}` : ready
 }
 
-/** Save the frame's document as an .html file — the same text the raw editor
- *  shows, so a draft in progress exports as typed. Nothing to fetch, so it
- *  cannot fail the way the rendered exports can. */
+/** Save a single frame as a standalone offline .html file with design tokens,
+ *  component styles, and local `/a/` assets inlined as base64. Falls back to the
+ *  local composed draft if the server cannot be reached. */
 export function downloadFrameHtml(frame: Frame, html = frame.html): void {
-  /* a file opened by itself: the canvas's token values and component styles go with it */
-  saveBlob(new Blob([composeFrame(html)], { type: 'text/html;charset=utf-8' }), `${frame.name || 'frame'}.html`)
+  const fallbackName = `${frame.name || 'frame'}.html`
+  void (async () => {
+    const fetched = await fetchFile(
+      framesHtmlUrl(frame.canvasId, [frame], true),
+      'HTML',
+      fallbackName,
+      EXPORT_TIMEOUT_MS,
+    )
+    if (fetched.ok) {
+      saveBlob(fetched.blob, fetched.fileName)
+      return
+    }
+    saveBlob(new Blob([composeFrame(html)], { type: 'text/html;charset=utf-8' }), fallbackName)
+  })()
 }
 
 /** Render and download a frame export, reporting through the canvas toast:
@@ -367,6 +392,23 @@ export async function downloadFramesPdf(canvasId: string, frames: readonly Frame
       const fallback = `${(frames.length === 1 && first.name) || 'frames'}.pdf`
       const timeoutMs = Math.max(EXPORT_TIMEOUT_MS, pdfRenderBudgetMs(frames.length))
       return exportOutcome(fetchFile(framesPdfUrl(canvasId, frames), 'PDF', fallback, timeoutMs))
+    },
+  )
+  report(outcome)
+}
+
+/** Bundle frames of one canvas into a single self-contained offline interactive
+ *  HTML prototype (with tokens, component CSS, and base64 assets inlined) and
+ *  download it immediately. */
+export async function downloadFramesHtml(canvasId: string, frames: readonly Frame[]): Promise<void> {
+  const [first] = frames
+  if (!first) return
+  const outcome = await tracked(
+    frames.map((frame) => frame.id),
+    () => {
+      useStore.getState().pushNotice(t('panels.exportingFormat', { label: 'HTML' }), { busy: true })
+      const fallback = `${(frames.length === 1 && first.name) || 'prototype'}.html`
+      return exportOutcome(fetchFile(framesHtmlUrl(canvasId, frames), 'HTML', fallback, EXPORT_TIMEOUT_MS))
     },
   )
   report(outcome)

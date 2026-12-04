@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { readingOrder } from '../../shared/frameOrder'
 import { MAX_PDF_FRAMES } from '../../shared/pdfLimits'
-import { downloadFramesPdf } from '../lib/frameExport'
+import { downloadFramesHtml, downloadFramesPdf } from '../lib/frameExport'
 import { ImportStepHeader } from './ImportSources'
 import { Button } from './ui/button'
 import { FrameThumb } from './FramePreview'
@@ -58,6 +58,14 @@ export function ExportModal({
     if (!first || overPdfLimit) return
     trackExport('pdf', chosen.length, 'export_modal')
     void downloadFramesPdf(first.canvasId, chosen)
+    onClose()
+  }
+
+  function runHtml() {
+    const [first] = chosen
+    if (!first) return
+    trackExport('html', chosen.length, 'export_modal')
+    void downloadFramesHtml(first.canvasId, chosen)
     onClose()
   }
 
@@ -126,6 +134,9 @@ export function ExportModal({
       <ModalActions>
         <Button variant="ghost" onClick={onClose}>
           {t('common.cancel')}
+        </Button>
+        <Button variant="default" disabled={!chosen.length} onClick={runHtml}>
+          {chosen.length > 1 ? `Download HTML (${chosen.length})` : 'Download HTML'}
         </Button>
         <Button variant="primary" disabled={!chosen.length || overPdfLimit} onClick={run}>
           {chosen.length > 1

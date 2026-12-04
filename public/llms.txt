@@ -1,0 +1,18 @@
+# K17
+
+> K17 is a browser-based collaborative UI design and interactive prototyping studio where product designers, engineers, and AI assistants build multi-screen interfaces, maintain shared design systems, and ship clickable prototypes in one canvas.
+
+### Key Capabilities
+
+- **Real-Time Shared Canvas:** Design responsive mobile and web screens side-by-side with live cursors, inline comments, and versioned frames.
+- **Design Tokens & Components:** Define reusable color, typography, spacing, and theme tokens alongside component libraries that stay in sync across every page.
+- **Interactive & Offline HTML Export:** Connect screens with navigation and overlay flows, preview interactive demos, or export standalone offline HTML prototypes with zero external dependencies.
+- **AI-Assisted Design Workflow:** Accelerate wireframing, UI iteration, and developer handoff by collaborating with AI design and coding workflows directly inside your workspace.
+
+## Core Resources
+
+- [K17](https://k17.dpdns.org/): Collaborative UI design canvas and interactive prototyping studio.
+
+## Optional
+
+- [Sitemap](https://k17.dpdns.org/sitemap.xml): Public XML sitemap for search engines.

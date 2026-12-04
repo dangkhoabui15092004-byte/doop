@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { setSignInRequiredGate } from './signInGate'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { openingPageId } from './pageLink'
 import { sortByStack } from '../../shared/frameStack'
@@ -544,7 +545,10 @@ export const useStore = create<State>((set, get) => ({
     }),
   setConnected: (connected) => set({ connected }),
   setCanvasNotFound: (canvasNotFound) => set({ canvasNotFound }),
-  setSignInRequired: (signInRequired) => set({ signInRequired }),
+  setSignInRequired: (signInRequired) => {
+    setSignInRequiredGate(signInRequired)
+    set({ signInRequired })
+  },
   setUpdateReady: (updateReady) => set({ updateReady }),
   setPresences: (list) =>
     set((s) => ({

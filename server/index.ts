@@ -891,6 +891,35 @@ app.get('/api/proto/:canvasId', async (req, res) => {
   }
 })
 
+/* Instant standalone offline HTML download for a shared or authenticated prototype. */
+app.get('/api/proto/:canvasId/export.html', async (req, res) => {
+  const { canvasId } = req.params as { canvasId: string }
+  try {
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null)
+    const userId = session?.user?.id
+    const meta = store.getCanvas(canvasId)
+    if (!meta) return res.status(userId ? 404 : 401).json({ error: userId ? 'not found' : 'unauthorized' })
+    const role = userId ? canvasRole(userId, meta) : guestCanvasRole(meta)
+    if (!role) return res.status(userId ? 403 : 401).json({ error: userId ? 'forbidden' : 'unauthorized' })
+    await store.load(canvasId)
+    const canvas = store.getCanvas(canvasId)
+    if (!canvas) return res.status(404).json({ error: 'not found' })
+    const { renderCanvasHtml } = await import('./htmlExport.ts')
+    const frameIds = typeof req.query.frames === 'string' ? req.query.frames.split(',').filter(Boolean) : undefined
+    const pageId = typeof req.query.page === 'string' && req.query.page ? req.query.page : undefined
+    const raw = req.query.raw === '1' || req.query.raw === 'true'
+    const { html, fileName, frameCount } = await renderCanvasHtml(canvas, { frameIds, pageId, raw })
+    if (!frameCount) return res.status(400).json({ error: 'No frames to export' })
+    res.set('Content-Type', 'application/octet-stream')
+    res.set('X-Content-Type-Options', 'nosniff')
+    res.set('Content-Disposition', `attachment; filename="${fileName}"`)
+    res.set('Cache-Control', 'no-store')
+    return res.send(Buffer.from(html, 'utf8'))
+  } catch (e) {
+    return res.status(500).json({ error: e instanceof Error ? e.message : 'HTML export failed' })
+  }
+})
+
 /* ------------------------------------------------------------------ */
 /* One-time asset uploads: the upload_asset MCP tool mints a ticket and */
 /* the agent curls the file here (curl -T file /u/<token>), so bytes    */
@@ -4064,6 +4093,31 @@ app.get('/api/canvases/:id/export.pdf', async (req, res) => {
   } catch (e) {
     if (e instanceof pdf.PdfRendererUnavailableError) return res.status(503).json({ error: e.message })
     return sendRenderFailure(res, e, 'PDF export failed')
+  }
+})
+
+/* Instant standalone offline HTML export for a canvas (no headless browser or
+   PDF frame cap): ?frames=id1,id2,... picks frames in order, else ?page=<pageId>
+   exports that page, else exports the full interactive prototype. */
+app.get('/api/canvases/:id/export.html', async (req, res) => {
+  const canvas = requireCanvas(req, res, req.params.id, 'view')
+  if (!canvas) return
+  try {
+    await store.load(canvas.id)
+    const loaded = store.getCanvas(canvas.id) ?? canvas
+    const { renderCanvasHtml } = await import('./htmlExport.ts')
+    const frameIds = typeof req.query.frames === 'string' ? req.query.frames.split(',').filter(Boolean) : undefined
+    const pageId = typeof req.query.page === 'string' && req.query.page ? req.query.page : undefined
+    const raw = req.query.raw === '1' || req.query.raw === 'true'
+    const { html, fileName, frameCount } = await renderCanvasHtml(loaded, { frameIds, pageId, raw })
+    if (!frameCount) return res.status(400).json({ error: 'No frames to export' })
+    res.set('Content-Type', 'application/octet-stream')
+    res.set('X-Content-Type-Options', 'nosniff')
+    res.set('Content-Disposition', `attachment; filename="${fileName}"`)
+    res.set('Cache-Control', 'no-store')
+    return res.send(Buffer.from(html, 'utf8'))
+  } catch (e) {
+    return res.status(500).json({ error: e instanceof Error ? e.message : 'HTML export failed' })
   }
 })
 

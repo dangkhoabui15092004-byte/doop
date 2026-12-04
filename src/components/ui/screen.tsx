@@ -12,15 +12,15 @@ import { Wordmark } from './wordmark'
    margins give back the leftover space, so a card taller than the screen — a
    phone in landscape, or the sign-up form with its extra field — starts at the
    top and scrolls instead of having its head cut off above the viewport. */
-function AuthScreen({ className, children, ...props }: React.ComponentProps<'div'>) {
+function AuthScreen({ className, children, ...props }: React.ComponentProps<'main'>) {
   return (
-    <div
+    <main
       data-slot="auth-screen"
       className={cn('flex h-dvh min-h-dvh flex-col overflow-y-auto bg-paper px-4 py-5 sm:p-8 [&>*]:m-auto', className)}
       {...props}
     >
       {children}
-    </div>
+    </main>
   )
 }
 

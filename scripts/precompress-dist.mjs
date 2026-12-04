@@ -16,6 +16,13 @@ if (!fs.existsSync(ASSETS_DIR)) {
   process.exit(0)
 }
 
+const INDEX_HTML = path.join(process.cwd(), 'dist', 'index.html')
+if (fs.existsSync(INDEX_HTML)) {
+  const html = fs.readFileSync(INDEX_HTML, 'utf8')
+  const patched = html.replace(/<script type="module" crossorigin/g, '<script type="module" data-cfasync="false" crossorigin')
+  if (patched !== html) fs.writeFileSync(INDEX_HTML, patched, 'utf8')
+}
+
 let files = 0
 let rawTotal = 0
 let brTotal = 0
@@ -26,6 +33,8 @@ for (const name of fs.readdirSync(ASSETS_DIR)) {
   const full = path.join(ASSETS_DIR, name)
   const stat = fs.statSync(full)
   if (!stat.isFile() || stat.size < MIN_BYTES) continue
+  const out = `${full}.br`
+  if (fs.existsSync(out) && fs.statSync(out).mtimeMs >= stat.mtimeMs) continue
 
   const raw = fs.readFileSync(full)
   const br = zlib.brotliCompressSync(raw, {
@@ -36,7 +45,7 @@ for (const name of fs.readdirSync(ASSETS_DIR)) {
   })
 
   if (br.length < raw.length) {
-    fs.writeFileSync(`${full}.br`, br)
+    fs.writeFileSync(out, br)
     files++
     rawTotal += raw.length
     brTotal += br.length

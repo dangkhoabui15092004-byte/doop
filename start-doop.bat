@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
-title Doop Server (Port 4400)
+title k17
 cd /d "%~dp0"
 
-echo ==================================================
-echo   KHOI DONG DOOP SERVER + CLOUDFLARE TUNNEL DOC LAP
-echo ==================================================
+echo ===============
+echo   KHOI DONG 
+echo ===============
 echo.
 
 echo [1/3] Tat cac tien trinh cu
@@ -13,10 +13,9 @@ powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='po
 timeout /t 1 /nobreak >nul
 
 echo [2/3] Bat Cloudflare Tunnel 
-powershell -NoProfile -Command "$line = Get-Content '.env' | Where-Object { $_ -match '^CLOUDFLARE_TUNNEL_TOKEN=' } | Select-Object -First 1; if ($line) { $tok = ($line -replace '^CLOUDFLARE_TUNNEL_TOKEN=','').Trim(); Start-Process -FilePath 'C:\Users\gistr\.local\bin\cloudflared.exe' -ArgumentList 'tunnel','--no-autoupdate','run','--token',$tok; Write-Host '  -> Da mo cua so Cloudflare Tunnel doc lap.' } else { Write-Host '  -> LOI: Khong tim thay CLOUDFLARE_TUNNEL_TOKEN trong .env' }"
+powershell -NoProfile -Command "$line = Get-Content '.env' | Where-Object { $_ -match '^CLOUDFLARE_TUNNEL_TOKEN=' } | Select-Object -First 1; if ($line) { $tok = ($line -replace '^CLOUDFLARE_TUNNEL_TOKEN=','').Trim(); Start-Process -FilePath 'cloudflared' -ArgumentList 'tunnel','--no-autoupdate','--protocol','http2','run','--token',$tok; Write-Host '  -> Da mo cua so Cloudflare Tunnel doc lap (HTTP2).' } else { Write-Host '  -> LOI: Khong tim thay CLOUDFLARE_TUNNEL_TOKEN trong .env' }"
 
 echo [3/3] Khoi dong Doop server 
-echo   (Giu cua so nay mo; tat Antigravity thoai mai!)
 echo.
 
 :loop

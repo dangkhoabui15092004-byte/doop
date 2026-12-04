@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <!-- Paints the saved theme before the bundle loads, so a reload never
          flashes light. src/lib/theme.ts owns the key and takes over after. -->
-    <script>
+    <script data-cfasync="false">
       ;(function () {
         try {
           var saved = localStorage.getItem('doop-theme')
@@ -21,6 +21,35 @@
     <meta property="og:title" content="K17 — Prototype &amp; Design Studio" />
     <meta property="og:description" content="K17 — Nền tảng dựng prototype &amp; thiết kế sản phẩm cùng AI." />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://k17.dpdns.org/" />
+    <link rel="canonical" href="https://k17.dpdns.org/" />
+    <script type="application/ld+json" data-cfasync="false">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "K17",
+            "url": "https://k17.dpdns.org/",
+            "description": "K17 — Nền tảng dựng prototype & thiết kế giao diện sản phẩm cùng AI."
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "K17 — Prototype & Design Studio",
+            "applicationCategory": "DesignApplication",
+            "operatingSystem": "Web",
+            "url": "https://k17.dpdns.org/",
+            "description": "Shared UI design canvas and interactive prototyping studio with design tokens, reusable components, and offline HTML export.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
+      }
+    </script>
+    <link rel="ard" href="/.well-known/ard.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -37,7 +66,70 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <main
+        style="
+          display: flex;
+          min-height: 100dvh;
+          padding: 20px 16px;
+          background: #faf9f6;
+          font-family:
+            Inter,
+            system-ui,
+            -apple-system,
+            sans-serif;
+          color: #111110;
+          box-sizing: border-box;
+        "
+      >
+        <div
+          style="
+            margin: auto;
+            width: min(400px, 100%);
+            min-height: 468px;
+            background: #ffffff;
+            border: 1px solid rgba(17, 17, 16, 0.1);
+            border-radius: 16px;
+            padding: 30px 24px 28px;
+            box-sizing: border-box;
+            box-shadow: 0 12px 32px rgba(17, 17, 16, 0.06);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+          "
+        >
+          <div
+            style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 700; font-size: 15px"
+          >
+            <span
+              style="
+                display: inline-flex;
+                width: 30px;
+                height: 30px;
+                border-radius: 8px;
+                background: #111110;
+                color: #fdfdfc;
+                align-items: center;
+                justify-content: center;
+                font-size: 12px;
+                font-weight: 800;
+                letter-spacing: -0.03em;
+              "
+              >K17</span
+            >
+            <span>K17</span>
+          </div>
+          <h1 style="margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em">Welcome back.</h1>
+          <p style="margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; color: #57534e">
+            A shared canvas for humans &amp; agents. Sign in to your canvases.
+          </p>
+          <div style="height: 40px; border-radius: 10px; background: #f4f3ef"></div>
+          <div style="height: 40px; border-radius: 10px; background: #f4f3ef"></div>
+          <div style="height: 40px; border-radius: 10px; background: #f4f3ef"></div>
+          <div style="height: 42px; border-radius: 10px; background: #111110; opacity: 0.12; margin-top: 8px"></div>
+        </div>
+      </main>
+    </div>
+    <script type="module" data-cfasync="false" src="/src/main.tsx"></script>
   </body>
 </html>

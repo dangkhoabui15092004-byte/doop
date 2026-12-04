@@ -92,9 +92,14 @@ export async function initLocale(): Promise<void> {
     picked = undefined
     notify()
   })
-  if (!getPicked()) serverDefault = (await fetchServerDefault()) ?? FALLBACK_LOCALE
-  snapshot = null
   mark()
+  if (!getPicked()) {
+    const remote = (await fetchServerDefault()) ?? FALLBACK_LOCALE
+    if (remote !== serverDefault) {
+      serverDefault = remote
+      notify()
+    }
+  }
 }
 
 /** The active language, whether this browser picked it (rather than taking

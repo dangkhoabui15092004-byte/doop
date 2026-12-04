@@ -3,6 +3,8 @@ import type { Frame } from '../../shared/types'
 import {
   downloadElementExport,
   downloadFrameExport,
+  downloadFrameHtml,
+  downloadFramesHtml,
   downloadFramesPdf,
   type ElementTarget,
   type FrameExportFormat,
@@ -53,6 +55,13 @@ export function FrameExportModal({
     onClose()
   }
 
+  function downloadHtml() {
+    trackExport('html', groupFrames.length, 'frame_menu')
+    if (groupFrames.length > 1) void downloadFramesHtml(frame.canvasId, readingOrder(groupFrames))
+    else downloadFrameHtml(frame)
+    onClose()
+  }
+
   const downloadMark = <ImportIcon size="rail" />
   return (
     <Modal size="sm" onClose={onClose}>
@@ -86,17 +95,28 @@ export function FrameExportModal({
           onClick={() => download('svg')}
         />
         {!element && (
-          <ChoiceRow
-            icon={<AppIcon brand="pdf" />}
-            title={
-              groupFrames.length > 1
-                ? t('panels.frameExportPdfGroup', { count: groupFrames.length })
-                : t('panels.exportDownloadPdf')
-            }
-            description={groupFrames.length > 1 ? t('panels.frameExportPdfGroupHint') : t('panels.frameExportPdfHint')}
-            trailing={downloadMark}
-            onClick={downloadPdf}
-          />
+          <>
+            <ChoiceRow
+              icon={<AppIcon brand="website" />}
+              title={groupFrames.length > 1 ? `HTML (${groupFrames.length})` : 'HTML'}
+              description="Standalone offline HTML (tokens + assets inlined)"
+              trailing={downloadMark}
+              onClick={downloadHtml}
+            />
+            <ChoiceRow
+              icon={<AppIcon brand="pdf" />}
+              title={
+                groupFrames.length > 1
+                  ? t('panels.frameExportPdfGroup', { count: groupFrames.length })
+                  : t('panels.exportDownloadPdf')
+              }
+              description={
+                groupFrames.length > 1 ? t('panels.frameExportPdfGroupHint') : t('panels.frameExportPdfHint')
+              }
+              trailing={downloadMark}
+              onClick={downloadPdf}
+            />
+          </>
         )}
       </ChoiceList>
       <ModalActions>

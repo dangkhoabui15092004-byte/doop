@@ -1,0 +1,26 @@
+{
+  "version": "0.91",
+  "publisher": "k17.dpdns.org",
+  "entries": [
+    {
+      "identifier": "urn:air:k17.dpdns.org:mcp:design-canvas",
+      "displayName": "K17 Design Canvas MCP",
+      "description": "Model Context Protocol server for creating, inspecting, and exporting collaborative UI design canvases, components, design tokens, and interactive HTML prototypes.",
+      "type": "application/vnd.modelcontextprotocol+json",
+      "url": "https://k17.dpdns.org/mcp",
+      "representativeQueries": [
+        "Create a mobile UI design canvas on K17",
+        "Inspect frames and design tokens in K17",
+        "Export an interactive HTML prototype from K17"
+      ]
+    },
+    {
+      "identifier": "urn:air:k17.dpdns.org:docs:llms-txt",
+      "displayName": "K17 Documentation Index",
+      "description": "Concise Markdown overview and links for AI agents discovering K17.",
+      "type": "text/markdown",
+      "url": "https://k17.dpdns.org/llms.txt",
+      "representativeQueries": ["What is K17 design canvas", "How to connect an AI agent to K17"]
+    }
+  ]
+}

@@ -1,6 +1,5 @@
-import { startLocalAgent } from './lib/localAgent'
 import { navigate } from './lib/navigate'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { EDITOR_CONNECT_PATH } from '../shared/editorConnect'
 import { CLI_CONNECT_PATH } from '../shared/cliConnect'
 import { DESKTOP_CONNECT_PATH } from '../shared/desktopConnect'
@@ -11,7 +10,7 @@ const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })))
 const CanvasPage = lazy(() => import('./pages/CanvasPage').then((m) => ({ default: m.CanvasPage })))
 const PrototypePage = lazy(() => import('./pages/PrototypePage').then((m) => ({ default: m.PrototypePage })))
-const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })))
+import { AuthPage } from './pages/AuthPage'
 const DesktopHandoff = lazy(() => import('./pages/DesktopHandoff').then((m) => ({ default: m.DesktopHandoff })))
 const EditorConnect = lazy(() => import('./pages/EditorConnect').then((m) => ({ default: m.EditorConnect })))
 const CliConnect = lazy(() => import('./pages/CliConnect').then((m) => ({ default: m.CliConnect })))
@@ -23,22 +22,32 @@ const DesktopCodexSetup = lazy(() =>
 const OAuthConsent = lazy(() => import('./pages/OAuthConsent').then((m) => ({ default: m.OAuthConsent })))
 const Admin = lazy(() => import('./pages/Admin').then((m) => ({ default: m.Admin })))
 const Workspace = lazy(() => import('./pages/Workspace').then((m) => ({ default: m.Workspace })))
+const DesktopTabs = lazy(() => import('./components/DesktopTabs').then((m) => ({ default: m.DesktopTabs })))
+const LazyShellDragBar = lazy(() => import('./components/DesktopTabs').then((m) => ({ default: m.ShellDragBar })))
+const WindowControls = lazy(() => import('./components/WindowControls').then((m) => ({ default: m.WindowControls })))
 import { authClient } from './lib/auth'
-import { useStore } from './lib/store'
+import { useSignInRequired } from './lib/signInGate'
 import { setName } from './lib/identity'
 import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWhileImpersonating } from './lib/posthog'
 import { useMe } from './lib/me'
-import { adminApi } from './lib/api'
 import { Button } from './components/ui/button'
 import { AuthScreen } from './components/ui/screen'
-import { DesktopTabs, ShellDragBar } from './components/DesktopTabs'
-import { WindowControls } from './components/WindowControls'
 import { useWindowFrame } from './lib/windowFrame'
 import { cn } from './lib/utils'
-import { setTabsUser } from './lib/desktop'
 import { isDesktopShell } from './lib/shell'
 import { SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas'
 import { useT } from './lib/i18n'
+
+/** Web browsers never render the desktop drag bar; avoid loading DesktopTabs
+ *  (and its Radix ContextMenu / Floating UI dependencies) on the web. */
+function ShellDragBar({ children }: { children?: ReactNode }) {
+  if (!isDesktopShell()) return <>{children}</>
+  return (
+    <Suspense fallback={<>{children}</>}>
+      <LazyShellDragBar>{children}</LazyShellDragBar>
+    </Suspense>
+  )
+}
 
 export { navigate }
 
@@ -73,7 +82,7 @@ function AppInner() {
   if (!sessionChecked && !isPending) setSessionChecked(true)
   /* a signed-out guest on a share link asked for the sign-in form */
   const [guestAuth, setGuestAuth] = useState<'signin' | 'signup' | null>(null)
-  const signInRequired = useStore((s) => s.signInRequired)
+  const signInRequired = useSignInRequired()
   const me = useMe(session?.user.id)
   const identifiedUserId = useRef<string | null>(null)
 
@@ -96,8 +105,8 @@ function AppInner() {
   const returningToAdmin = !!me?.impersonating && path.startsWith('/admin')
   useEffect(() => {
     if (!returningToAdmin) return
-    adminApi
-      .stopImpersonating()
+    import('./lib/api')
+      .then(({ adminApi }) => adminApi.stopImpersonating())
       .then(() => location.assign('/admin'))
       .catch(() => location.assign('/'))
   }, [returningToAdmin])
@@ -140,12 +149,24 @@ function AppInner() {
   /* the desktop tab strip is per-account state: restore this user's tabs,
      and clear the strip the moment the session goes away */
   useEffect(() => {
-    if (!isPending) setTabsUser(session?.user?.id ?? null)
+    if (!isPending && isDesktopShell()) {
+      void import('./lib/desktop').then((m) => m.setTabsUser(session?.user?.id ?? null))
+    }
   }, [isPending, session?.user?.id])
 
   const localAgentUser = !isPending && me && !me.impersonating ? session?.user.id : undefined
   useEffect(() => {
-    if (localAgentUser) return startLocalAgent(localAgentUser)
+    if (!localAgentUser) return
+    let cancelled = false
+    let cleanup: (() => void) | undefined
+    void import('./lib/localAgent').then(({ startLocalAgent }) => {
+      if (cancelled) return
+      cleanup = startLocalAgent(localAgentUser)
+    })
+    return () => {
+      cancelled = true
+      cleanup?.()
+    }
   }, [localAgentUser])
 
   /* Render /c/<id>/proto immediately (guests + logged-in) without AuthScreen flash */
@@ -177,13 +198,24 @@ function AppInner() {
       </ShellDragBar>
     )
 
-  if (isPending && !sessionChecked)
+  if (isPending && !sessionChecked) {
+    /* On the root landing route, render AuthPage right away instead of a blank
+       screen while /api/auth/get-session resolves, eliminating the 2-3s render
+       delay on first paint; signed-in sessions transition cleanly once ready. */
+    if (path === '/' || path === '/sign-in')
+      return (
+        <>
+          <ShellDragBar />
+          <AuthPage />
+        </>
+      )
     return (
       <>
         <ShellDragBar />
         <AuthScreen />
       </>
     )
+  }
   /* the desktop app sent this browser here to begin a provider sign-in on
      its behalf (src/lib/desktopAuth.ts) — signed in or not, the page itself
      decides where to go next */
@@ -333,8 +365,8 @@ function ImpersonationBanner({ name }: { name: string }) {
           setLeaving(true)
           /* the cookie swaps back to the admin's own session; reload rather
              than reconcile every piece of per-user state in memory */
-          adminApi
-            .stopImpersonating()
+          import('./lib/api')
+            .then(({ adminApi }) => adminApi.stopImpersonating())
             .then(() => location.assign('/admin'))
             .catch(() => location.assign('/'))
         }}

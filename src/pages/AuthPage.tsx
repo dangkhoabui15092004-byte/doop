@@ -3,7 +3,6 @@ import { authClient } from '../lib/auth'
 import { authErrorCode, authErrorMessage } from '../lib/authError'
 import { BrandMark } from '../components/ui/brand-mark'
 import { setName } from '../lib/identity'
-import { beginBrowserSignIn, supportsBrowserSignIn } from '../lib/desktop'
 import type { DesktopSignInProvider, ProviderRedirects } from '../lib/desktopAuth'
 import { safeRelativeTarget } from '../lib/safeTarget'
 import { CODEX_SETUP_PATH } from '../lib/codexConnection'
@@ -287,18 +286,21 @@ export function AuthPage({
     setBusy(true)
     const startFailed = t('auth.startFailed')
     try {
-      if (isDesktopShell() && supportsBrowserSignIn()) {
-        /* Identity providers refuse embedded webviews, so the desktop shell
-           signs in through the system browser and gets the session handed
-           back over a doop:// link (src/lib/desktopAuth.ts). The browser
-           starts the provider round trip itself, from a doop page. */
-        if (!(await beginBrowserSignIn(provider, ssoRedirects(provider)))) {
-          setError(startFailed)
+      if (isDesktopShell()) {
+        const { supportsBrowserSignIn, beginBrowserSignIn } = await import('../lib/desktop')
+        if (supportsBrowserSignIn()) {
+          /* Identity providers refuse embedded webviews, so the desktop shell
+             signs in through the system browser and gets the session handed
+             back over a doop:// link (src/lib/desktopAuth.ts). The browser
+             starts the provider round trip itself, from a doop page. */
+          if (!(await beginBrowserSignIn(provider, ssoRedirects(provider)))) {
+            setError(startFailed)
+            return
+          }
+          browserSignInNotice = t('auth.browserSignInNotice')
+          setNotice(browserSignInNotice)
           return
         }
-        browserSignInNotice = t('auth.browserSignInNotice')
-        setNotice(browserSignInNotice)
-        return
       }
       const res = await start({
         ...ssoRedirects(provider),
@@ -427,7 +429,7 @@ export function AuthPage({
           <Button
             variant="link"
             size="sm"
-            className="p-1.5 text-[13px] font-normal text-ink-faint hover:text-ink"
+            className="p-1.5 text-[13px] font-normal text-ink-soft hover:text-ink"
             onClick={() => {
               /* keep the rest of the query: an interrupted MCP connect or a
                  redirect_to must survive the switch to the card */
@@ -518,7 +520,7 @@ export function AuthPage({
                 {t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider: oidc.displayName ?? '' })}
               </Button>
             )}
-            <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-faint">
+            <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-soft">
               <span className="h-px flex-1 bg-line" />
               {t('auth.or')}
               <span className="h-px flex-1 bg-line" />
@@ -567,7 +569,7 @@ export function AuthPage({
           <Button
             variant="link"
             size="inline"
-            className="-mt-1.5 self-end font-normal text-ink-faint hover:text-ink"
+            className="-mt-1.5 self-end font-normal text-ink-soft hover:text-ink"
             onClick={() => switchMode('forgot')}
           >
             {t('auth.forgotPassword')}
@@ -617,7 +619,7 @@ export function AuthPage({
           <Button
             variant="link"
             size="sm"
-            className="p-1.5 text-[13px] font-normal text-ink-faint hover:text-ink"
+            className="p-1.5 text-[13px] font-normal text-ink-soft hover:text-ink"
             onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
           >
             {t(mode === 'signin' ? 'auth.noAccountSignUp' : 'auth.haveAccountSignIn')}
